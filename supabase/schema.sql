@@ -1,0 +1,264 @@
+-- Ch-Ching database: tables, access rules and the few server functions the app calls.
+-- Paste the whole file into Supabase > SQL Editor and press Run. Safe to run again.
+--
+-- One household holds everything. Each person signs in with their own account and is a member of the
+-- household, so both of you read and write the same budget. Nobody outside the household can see any of it.
+
+create extension if not exists pgcrypto;
+
+-- ---------- people and households ----------
+create table if not exists public.households (
+  id uuid primary key default gen_random_uuid(),
+  name text not null default 'Our household',
+  gross numeric not null default 0,           -- monthly gross income, for formulas that use it
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.members (
+  household_id uuid not null references public.households on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  name text not null default '',
+  role text not null default 'member' check (role in ('owner', 'member')),
+  joined_at timestamptz not null default now(),
+  primary key (household_id, user_id)
+);
+
+create table if not exists public.invites (
+  code text primary key,
+  household_id uuid not null references public.households on delete cascade,
+  created_by uuid references auth.users on delete cascade,
+  expires_at timestamptz not null default now() + interval '14 days',
+  used_by uuid references auth.users on delete set null,
+  used_at timestamptz
+);
+
+-- True when the signed-in person belongs to the household. Every rule below uses it.
+create or replace function public.is_member(hid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.members where household_id = hid and user_id = auth.uid());
+$$;
+
+-- ---------- the budget ----------
+-- Ids are made on the phone (so entries can be added offline) and are unique within a household.
+create table if not exists public.categories (
+  household_id uuid not null references public.households on delete cascade,
+  id text not null,
+  name text not null,
+  mode text not null default 'fixed' check (mode in ('fixed', 'formula', 'save')),
+  amount numeric not null default 0,
+  goal numeric not null default 0,
+  saved numeric not null default 0,
+  f jsonb not null default '[]',               -- formula tokens, see js/money.js
+  roll boolean not null default false,         -- carry leftover to next month
+  warn boolean not null default true,          -- notify at 80%
+  sort int not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (household_id, id)
+);
+
+create table if not exists public.entries (
+  household_id uuid not null references public.households on delete cascade,
+  id text not null,
+  date date not null,
+  name text not null default '',
+  cat text,                                    -- category id, 'inc' for income, null = needs a category
+  amt numeric not null,                        -- negative = expense, positive = income
+  who text not null default '',
+  src text not null default 'manual' check (src in ('manual', 'matched', 'imported', 'review', 'recurring')),
+  note text not null default '',
+  created_by uuid references auth.users on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (household_id, id)
+);
+create index if not exists entries_date on public.entries (household_id, date);
+
+create table if not exists public.recurring (
+  household_id uuid not null references public.households on delete cascade,
+  id text not null,
+  name text not null,
+  amt numeric not null,
+  every text not null default 'monthly' check (every in ('weekly', 'biweekly', 'semimonthly', 'monthly', 'yearly')),
+  day int not null default 1,
+  start date,
+  cat text,
+  active boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (household_id, id)
+);
+
+-- Statement words that file into a category, such as "FUEL STOP" -> Gas & auto.
+create table if not exists public.rules (
+  household_id uuid not null references public.households on delete cascade,
+  id text not null,
+  match text not null,
+  cat text not null,
+  primary key (household_id, id)
+);
+
+-- "Can we afford it?" plans.
+create table if not exists public.plans (
+  household_id uuid not null references public.households on delete cascade,
+  id text not null,
+  name text not null,
+  cost numeric not null,
+  by date not null,
+  saved numeric not null default 0,
+  created_at timestamptz not null default now(),
+  primary key (household_id, id)
+);
+
+-- The monthly statement check. One row per month; 'done' once the statement has been imported and matched.
+create table if not exists public.reconciliations (
+  household_id uuid not null references public.households on delete cascade,
+  month text not null,                         -- 'YYYY-MM'
+  status text not null default 'open' check (status in ('open', 'done')),
+  file text not null default '',
+  matched int not null default 0,
+  added int not null default 0,
+  done_by uuid references auth.users on delete set null,
+  done_at timestamptz,
+  primary key (household_id, month)
+);
+
+-- ---------- notifications ----------
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.notify_prefs (
+  user_id uuid primary key references auth.users on delete cascade,
+  bills boolean not null default true,         -- bills due tomorrow
+  over boolean not null default true,          -- a category reaches 80% or goes over
+  reconcile boolean not null default true,     -- monthly statement check
+  plans boolean not null default true,         -- a plan falls behind
+  hour int not null default 8 check (hour between 0 and 23),
+  tz text not null default 'America/Chicago'
+);
+
+-- The in-app inbox. Unread rows are the number on the app icon.
+create table if not exists public.notifications (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  household_id uuid references public.households on delete cascade,
+  kind text not null,
+  title text not null,
+  body text not null default '',
+  key text not null,                           -- stops the same notice twice
+  created_at timestamptz not null default now(),
+  read_at timestamptz,
+  unique (user_id, key)
+);
+
+-- ---------- access rules ----------
+alter table public.households enable row level security;
+alter table public.members enable row level security;
+alter table public.invites enable row level security;
+alter table public.categories enable row level security;
+alter table public.entries enable row level security;
+alter table public.recurring enable row level security;
+alter table public.rules enable row level security;
+alter table public.plans enable row level security;
+alter table public.reconciliations enable row level security;
+alter table public.push_subscriptions enable row level security;
+alter table public.notify_prefs enable row level security;
+alter table public.notifications enable row level security;
+
+drop policy if exists hh_read on public.households;
+create policy hh_read on public.households for select using (public.is_member(id));
+drop policy if exists hh_edit on public.households;
+create policy hh_edit on public.households for update using (public.is_member(id)) with check (public.is_member(id));
+
+drop policy if exists mem_read on public.members;
+create policy mem_read on public.members for select using (public.is_member(household_id));
+drop policy if exists mem_edit_self on public.members;
+create policy mem_edit_self on public.members for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists inv_read on public.invites;
+create policy inv_read on public.invites for select using (public.is_member(household_id));
+
+do $$ declare t text; begin
+  foreach t in array array['categories', 'entries', 'recurring', 'rules', 'plans', 'reconciliations'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_all', t);
+    execute format('create policy %I on public.%I for all using (public.is_member(household_id)) with check (public.is_member(household_id))', t || '_all', t);
+  end loop;
+end $$;
+
+drop policy if exists push_own on public.push_subscriptions;
+create policy push_own on public.push_subscriptions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists prefs_own on public.notify_prefs;
+create policy prefs_own on public.notify_prefs for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists notes_read on public.notifications;
+create policy notes_read on public.notifications for select using (user_id = auth.uid());
+drop policy if exists notes_mark on public.notifications;
+create policy notes_mark on public.notifications for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists notes_clear on public.notifications;
+create policy notes_clear on public.notifications for delete using (user_id = auth.uid());
+
+-- ---------- server functions the app calls ----------
+-- Makes a household with the signed-in person as its owner.
+create or replace function public.create_household(hname text, pname text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare hid uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  insert into households (name, created_by) values (coalesce(nullif(trim(hname), ''), 'Our household'), auth.uid()) returning id into hid;
+  insert into members (household_id, user_id, name, role) values (hid, auth.uid(), coalesce(pname, ''), 'owner');
+  return hid;
+end $$;
+
+-- A one-time invite code for the household, good for 14 days.
+create or replace function public.create_invite(hid uuid) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare c text;
+begin
+  if not public.is_member(hid) then raise exception 'Not your household'; end if;
+  c := upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 8));
+  insert into invites (code, household_id, created_by) values (c, hid, auth.uid());
+  return c;
+end $$;
+
+-- Joins the household behind an invite code.
+create or replace function public.join_household(c text, pname text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare inv invites;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select * into inv from invites where code = upper(trim(c)) for update;
+  if inv.code is null then raise exception 'That invite code was not found'; end if;
+  if inv.used_at is not null and inv.used_by <> auth.uid() then raise exception 'That invite was already used'; end if;
+  if inv.expires_at < now() then raise exception 'That invite has expired. Ask for a new one.'; end if;
+  insert into members (household_id, user_id, name) values (inv.household_id, auth.uid(), coalesce(pname, ''))
+    on conflict (household_id, user_id) do nothing;
+  update invites set used_by = auth.uid(), used_at = now() where code = inv.code;
+  return inv.household_id;
+end $$;
+
+-- Removes the signed-in person's login. Their memberships, phones and notices go with it.
+create or replace function public.delete_account() returns void
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  delete from auth.users where id = auth.uid();
+end $$;
+
+revoke all on function public.create_household(text, text) from public, anon;
+revoke all on function public.create_invite(uuid) from public, anon;
+revoke all on function public.join_household(text, text) from public, anon;
+revoke all on function public.delete_account() from public, anon;
+grant execute on function public.create_household(text, text) to authenticated;
+grant execute on function public.create_invite(uuid) to authenticated;
+grant execute on function public.join_household(text, text) to authenticated;
+grant execute on function public.delete_account() to authenticated;
+
+-- ---------- live updates, so one phone sees the other's changes right away ----------
+do $$ declare t text; begin
+  foreach t in array array['categories', 'entries', 'recurring', 'plans', 'reconciliations', 'notifications', 'members'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;

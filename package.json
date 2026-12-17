@@ -1,0 +1,14 @@
+{
+  "name": "ch-ching",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ch-Ching: one household budget for the two of you.",
+  "scripts": {
+    "start": "python3 -m http.server 8766",
+    "test": "node --test tests/money.test.js && node --experimental-strip-types --test tests/notify.test.mjs",
+    "test:app": "node tests/app.e2e.js",
+    "test:db": "psql -v ON_ERROR_STOP=1 -f tests/sql/supabase-stub.sql -f supabase/schema.sql -f tests/sql/rls-test.sql",
+    "build:functions": "node tools/build-functions.js",
+    "icons": "node tools/make-icons.js"
+  }
+}

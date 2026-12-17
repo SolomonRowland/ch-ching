@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ch-Ching</title>
+<meta name="description" content="Ch-Ching: one household budget for the two of you.">
+<meta name="theme-color" content="#F7F6F3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Ch-Ching">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<svg id="marble" aria-hidden="true" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1200 1200">
+<defs>
+<filter id="wig" x="-10%" y="-10%" width="120%" height="120%">
+<feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" seed="5" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G" result="d"/>
+<feGaussianBlur in="d" stdDeviation="0.35"/>
+</filter>
+<filter id="ghost" x="-10%" y="-10%" width="120%" height="120%">
+<feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="9" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="60" xChannelSelector="R" yChannelSelector="G" result="d"/>
+<feGaussianBlur in="d" stdDeviation="7"/>
+</filter>
+<filter id="haze" x="0" y="0" width="100%" height="100%">
+<feTurbulence type="fractalNoise" baseFrequency="0.0025 0.006" numOctaves="3" seed="4"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.6  0 0 0 0 0.6  0 0 0 0 0.62  2.2 0 0 0 -1.1"/>
+</filter>
+<filter id="flecks" x="0" y="0" width="100%" height="100%">
+<feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="1" seed="7"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.07  0 0 0 0 0.07  0 0 0 0 0.08  70 0 0 0 -53"/>
+</filter>
+</defs>
+<rect width="1200" height="1200" fill="#F9F8F5"/>
+<rect width="1200" height="1200" filter="url(#haze)" opacity=".35"/>
+<g filter="url(#ghost)" fill="none" stroke="#6b6e73" stroke-linecap="round" opacity=".12">
+<path stroke-width="26" d="M-60 180 C 200 240, 340 420, 560 470 S 900 640, 1260 700"/>
+<path stroke-width="18" d="M-40 860 C 220 800, 420 900, 640 980 S 1000 1060, 1260 1020"/>
+</g>
+<g filter="url(#wig)" fill="none" stroke="#1B1D20" stroke-linecap="round">
+<path stroke-width="2.4" opacity=".88" d="M-60 170 C 160 210, 300 380, 520 450 S 880 610, 1260 690"/>
+<path stroke-width="1" opacity=".55" d="M330 330 C 380 300, 430 230, 520 200 S 640 150, 720 90"/>
+<path stroke-width=".8" opacity=".5" d="M700 560 C 760 640, 780 740, 860 800 S 960 880, 1000 1000"/>
+<path stroke-width="1.8" opacity=".75" d="M-50 880 C 180 820, 400 890, 610 960 S 980 1050, 1260 1010"/>
+<path stroke-width=".7" opacity=".45" d="M420 905 C 470 850, 520 770, 620 740 S 760 700, 820 620"/>
+<path stroke-width=".6" opacity=".4" d="M900 30 C 940 120, 1020 180, 1080 260 S 1180 360, 1260 380"/>
+<path stroke-width=".9" opacity=".5" d="M-40 520 C 60 540, 140 600, 200 680 S 300 780, 330 900"/>
+<path stroke-width=".5" opacity=".35" d="M150 200 C 170 260, 160 320, 200 380"/>
+<path stroke-width=".5" opacity=".35" d="M1000 700 C 1040 640, 1100 600, 1160 560"/>
+</g>
+<rect width="1200" height="1200" filter="url(#flecks)" opacity=".55"/>
+</svg>
+<div class="app" id="app"></div>
+<div id="layer"></div>
+<script src="vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/money.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+// Walks every screen in demo mode at phone size and saves screenshots to tests/shots/.
+// Start the server first (npm start), then: npm run test:app
+const { chromium } = require('playwright');
+const fs = require('fs');
+const BASE = process.env.BASE || 'http://localhost:8766/';
+fs.mkdirSync(__dirname + '/shots', { recursive: true });
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/fonts|favicon/.test(m.text())) errs.push(m.text()); });
+  await p.goto(BASE); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('nav');
+  let n = 0; const shot = async (name) => { await p.waitForTimeout(250); await p.screenshot({ path: `${__dirname}/shots/${String(++n).padStart(2, '0')}-${name}.png` }); };
+  const tap = (sel) => p.click(sel);
+  const expect = async (text) => { if (!(await p.content()).includes(text)) throw new Error('Expected to see: ' + text); };
+  await shot('home'); await expect('left to spend this month'); await expect('statement check');
+  await tap('[data-a=ov][data-v=proj]'); await expect('left over after everything'); await shot('projection');
+  await tap('[data-a=projm][data-v=pace]'); await shot('projection-avg'); await tap('[data-a=close]');
+  await tap('[data-a=quick]'); await p.fill('#d-amt', '42.10'); await p.fill('#d-name', 'Test store'); await tap('[data-a=saveentry]'); await expect('Test store');
+  await tap('[data-a=tab][data-v=budget]'); await shot('budget');
+  await tap('[data-a=cat][data-v=fun]'); await expect('This month it comes to'); await shot('formula');
+  await tap('[data-a=fclear]'); await tap('[data-a=ftok][data-v="v|take"]'); await tap('[data-a=ftok][data-v="o|×"]'); await p.fill('#c-num', '3'); await tap('[data-a=fnum][data-v="%"]'); await tap('[data-a=savecat]');
+  await shot('after-formula'); await tap('[data-a=rec][data-v=""]'); await shot('rec-form'); await p.fill('#r-name', 'Gym'); await p.fill('#r-amt', '40'); await tap('[data-a=saverec]'); await expect('Gym');
+  await tap('[data-a=tab][data-v=expenses]'); await shot('expenses');
+  await tap('[data-a=ov][data-v=import]'); await tap('[data-a=sample]'); await expect('Match your entries'); await shot('import-review');
+  await p.selectOption('select[data-c=impcat]', 'fun'); await tap('[data-a=remember]'); await tap('[data-a=impgo]'); await expect('reconciled'); await shot('import-done'); await tap('[data-a=impdone]');
+  await tap('[data-a=tab][data-v=reports]'); await shot('reports');
+  await tap('[data-a=plan][data-v=""]'); await p.fill('#pl-name', 'Vacation'); await p.fill('#pl-cost', '4000'); await tap('[data-a=plancalc]'); await expect('Months left'); await shot('afford'); await tap('[data-a=saveplan]'); await expect('Vacation');
+  for (const per of ['week', 'quarter', 'year']) await tap(`[data-a=period][data-v=${per}]`);
+  await shot('reports-year');
+  await tap('[data-a=ov][data-v=search]'); await p.type('#q', 'groc'); await shot('search'); await tap('[data-a=close]');
+  await tap('[data-a=ov][data-v=settings]'); await shot('settings');
+  await tap('[data-a=sub][data-v=notify]'); await shot('notifications'); await tap('[data-a=sub][data-v=""]');
+  await tap('[data-a=sub][data-v=household]'); await tap('[data-a=invite]'); await shot('household'); await tap('[data-a=sub][data-v=""]');
+  await tap('[data-a=sub][data-v=appearance]'); await tap('[data-a=accent][data-v="2"]'); await shot('appearance');
+  // Wide screen.
+  const w = await b.newPage({ viewport: { width: 1280, height: 800 } }); w.on('pageerror', (e) => errs.push(e.message));
+  await w.goto(BASE); await w.waitForSelector('nav'); await w.screenshot({ path: `${__dirname}/shots/${String(++n).padStart(2, '0')}-desktop.png` });
+  await b.close();
+  if (errs.length) { console.error('Page errors:\n' + errs.join('\n')); process.exit(1); }
+  console.log('App walk-through passed: ' + n + ' screenshots in tests/shots/');
+})().catch((e) => { console.error(e); process.exit(1); });
