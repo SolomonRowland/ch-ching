@@ -15,7 +15,7 @@
     <path d="M-30 760C90 730 160 790 260 800S400 860 440 1060" stroke-opacity=".3" stroke-width="2.5"/>
   </g>
   <g fill="#17191C"><circle cx="300" cy="350" r="5" opacity=".5"/><circle cx="845" cy="210" r="6" opacity=".55"/><circle cx="188" cy="680" r="4" opacity=".45"/><circle cx="905" cy="760" r="4" opacity=".4"/><circle cx="560" cy="905" r="5" opacity=".45"/><circle cx="700" cy="120" r="3" opacity=".4"/></g>
-  <g>
+  <g transform="translate(520 512) scale(1.1) translate(-520 -512)">
     <path d="M690 352a212 212 0 1 0 0 320" fill="none" stroke="#17191C" stroke-width="88" stroke-linecap="round"/>
     <path d="M520 214V810" stroke="#17191C" stroke-width="56" stroke-linecap="round"/>
   </g>
