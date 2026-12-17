@@ -1,8 +1,9 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.1.1';
   var WHATS_NEW = [
+    ['1.1.1', ['Sharper top bar on iPhone']],
     ['1.1.0', ['Accounts: checking, savings, investments and cash, each with its own balance', 'Expenses come out of an account and income goes into one', 'Paychecks and auto-pay bills log themselves on their dates', 'Bills you pay yourself: earliest pay date, due date, late fee date and your own reminder', 'Save up for bills every 3 or 6 months: set a little aside each month', 'Move money between accounts']],
     ['1.0.0', ['Shared household budget with your own sign-ins', 'Category budgets with formulas', 'Statement import that matches what you logged', 'Next-month projection and "Can we afford it?" plans', 'Notifications with a number on the app icon']]
   ];
