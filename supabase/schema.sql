@@ -57,13 +57,35 @@ create table if not exists public.categories (
   primary key (household_id, id)
 );
 
+-- Where money sits: checking, savings, investments, cash in the safe. Balance = opening + its entries.
+create table if not exists public.accounts (
+  household_id uuid not null references public.households on delete cascade,
+  id text not null,
+  name text not null,
+  institution text not null default '',
+  kind text not null default 'checking' check (kind in ('checking', 'savings', 'investment', 'cash', 'credit', 'other')),
+  opening numeric not null default 0,
+  spend_default boolean not null default false,  -- expenses come from here unless you pick another
+  deposit_default boolean not null default false,-- income goes here unless you pick another
+  website text not null default '',
+  phone text not null default '',
+  email text not null default '',
+  notes text not null default '',
+  sort int not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (household_id, id)
+);
+
 create table if not exists public.entries (
   household_id uuid not null references public.households on delete cascade,
   id text not null,
   date date not null,
   name text not null default '',
-  cat text,                                    -- category id, 'inc' for income, null = needs a category
+  cat text,                                    -- category id, 'inc' income, 'xfer' a move between accounts, null = needs a category
   amt numeric not null,                        -- negative = expense, positive = income
+  acct text,                                   -- account it came from or went to
+  "to" text,                                   -- for a move: the account it went to
+  fund text,                                   -- recurring id, when a save-up bill was paid from what was set aside
   who text not null default '',
   src text not null default 'manual' check (src in ('manual', 'matched', 'imported', 'review', 'recurring')),
   note text not null default '',
@@ -78,11 +100,22 @@ create table if not exists public.recurring (
   id text not null,
   name text not null,
   amt numeric not null,
-  every text not null default 'monthly' check (every in ('weekly', 'biweekly', 'semimonthly', 'monthly', 'yearly')),
+  every text not null default 'monthly' check (every in ('weekly', 'biweekly', 'semimonthly', 'monthly', 'quarterly', 'semiannual', 'yearly')),
   day int not null default 1,
   start date,
   cat text,
   active boolean not null default true,
+  acct text,                                   -- paid from / deposited into
+  auto boolean not null default true,          -- logs itself on each date; false = you mark it paid
+  post_from date,                              -- logs itself from this date on
+  last_posted date,
+  open_before int,                             -- pay window, in days around each due date
+  remind_before int,
+  fee_after int,
+  save_up boolean not null default false,      -- set money aside each month for it
+  set_aside numeric not null default 0,
+  fund_saved numeric not null default 0,       -- set aside so far, as of fund_as_of
+  fund_as_of date,
   updated_at timestamptz not null default now(),
   primary key (household_id, id)
 );
@@ -158,6 +191,7 @@ create table if not exists public.notifications (
 alter table public.households enable row level security;
 alter table public.members enable row level security;
 alter table public.invites enable row level security;
+alter table public.accounts enable row level security;
 alter table public.categories enable row level security;
 alter table public.entries enable row level security;
 alter table public.recurring enable row level security;
@@ -182,7 +216,7 @@ drop policy if exists inv_read on public.invites;
 create policy inv_read on public.invites for select using (public.is_member(household_id));
 
 do $$ declare t text; begin
-  foreach t in array array['categories', 'entries', 'recurring', 'rules', 'plans', 'reconciliations'] loop
+  foreach t in array array['accounts', 'categories', 'entries', 'recurring', 'rules', 'plans', 'reconciliations'] loop
     execute format('drop policy if exists %I on public.%I', t || '_all', t);
     execute format('create policy %I on public.%I for all using (public.is_member(household_id)) with check (public.is_member(household_id))', t || '_all', t);
   end loop;
@@ -256,7 +290,7 @@ grant execute on function public.delete_account() to authenticated;
 
 -- ---------- live updates, so one phone sees the other's changes right away ----------
 do $$ declare t text; begin
-  foreach t in array array['categories', 'entries', 'recurring', 'plans', 'reconciliations', 'notifications', 'members'] loop
+  foreach t in array array['accounts', 'categories', 'entries', 'recurring', 'plans', 'reconciliations', 'notifications', 'members'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;

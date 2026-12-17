@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var cfg = window.CHCHING_CLOUD || {};
-  var TABLES = ['categories', 'entries', 'recurring', 'rules', 'plans', 'reconciliations'];
+  var TABLES = ['accounts', 'categories', 'entries', 'recurring', 'rules', 'plans', 'reconciliations'];
   var OUTBOX = 'chching-outbox';
   var C = { on: !!(cfg.url && cfg.key && window.supabase), sb: null, user: null, hid: null, chan: null };
 
@@ -55,7 +55,7 @@
     });
   };
   C.loadTable = function (t) { return C.sb.from(t).select('*').eq('household_id', C.hid).then(ok).then(function (rows) { return rows.map(clean); }); };
-  function clean(row) { var o = Object.assign({}, row); delete o.household_id; delete o.updated_at; ['amt', 'amount', 'goal', 'saved', 'cost'].forEach(function (k) { if (o[k] != null) o[k] = +o[k]; }); return o; }
+  function clean(row) { var o = Object.assign({}, row); delete o.household_id; delete o.updated_at; ['amt', 'amount', 'goal', 'saved', 'cost', 'opening', 'set_aside', 'fund_saved'].forEach(function (k) { if (o[k] != null) o[k] = +o[k]; }); return o; }
 
   // ---------- writes, with an outbox so nothing is lost offline ----------
   C.put = function (table, row) { push({ op: 'put', table: table, row: Object.assign({}, row, { household_id: C.hid }) }); };

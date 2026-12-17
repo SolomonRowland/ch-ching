@@ -14,7 +14,23 @@ const Money = (() => { const module = { exports: {} };
 //                 save     a sinking fund            { mode:'save', amount, goal, saved }
 //   entries     one row per expense (negative amt) or income (positive amt), dated 'YYYY-MM-DD'.
 //               cat 'inc' is income; cat null means it still needs a category.
-//   recurring   income and bills that repeat: { amt, every:'weekly'|'biweekly'|'semimonthly'|'monthly'|'yearly', day, start }
+//   recurring   income and bills that repeat: { amt, every, day, start, acct, auto, ... }
+//                 every     weekly | biweekly | semimonthly | monthly | quarterly | semiannual | yearly
+//                 acct      the account it is paid from or deposited into
+//                 auto      logs itself on each date (paychecks, auto-pay) unless false: then you mark it paid.
+//                 pay window (bills you pay yourself), in days around each due date:
+//                   open_before   earliest you can pay, days before it's due
+//                   remind_before your own reminder, days before it's due
+//                   fee_after     late fees start this many days after it's due
+//                 save up (for bills that don't come every month):
+//                   save_up, set_aside (per month), fund_saved (saved as of fund_as_of), fund_as_of
+//   accounts    where money sits: { id, name, institution, kind, opening, spend_default, deposit_default, ... }
+//               balance = opening + every entry with that acct. A move between accounts is one entry with
+//               cat 'xfer', acct = from, to = to-account, amt negative.
+//   entries     acct says which account it came from or went to. fund = the recurring id whose saved-up
+//               money paid it (so it isn't counted against the monthly budget a second time).
+//               Recurring items log entries with the id 'r:<recurring id>:<due date>', so two phones never
+//               log the same paycheck twice.
 //   plans       "Can we afford it?" goals: { name, cost, by:'YYYY-MM-DD', saved, monthly }
 (function (root) {
   'use strict';
@@ -29,7 +45,8 @@ const Money = (() => { const module = { exports: {} };
   var round2 = function (n) { return Math.round(n * 100) / 100; };
 
   // ---------- recurring ----------
-  var EVERY = { weekly: 'Weekly', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly', yearly: 'Yearly' };
+  var EVERY = { weekly: 'Weekly', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly', quarterly: 'Every 3 months', semiannual: 'Every 6 months', yearly: 'Yearly' };
+  var CYCLE_MONTHS = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 };
   // Dates a recurring item lands on between from and to (inclusive), as Date objects.
   function occurrences(r, from, to) {
     var out = [], d, start = r.start ? parse(r.start) : null;
@@ -44,7 +61,8 @@ const Money = (() => { const module = { exports: {} };
     for (var m = new Date(from.getFullYear(), from.getMonth(), 1); m <= to; m = addMonths(m, 1)) {
       var y = m.getFullYear(), mo = m.getMonth(), last = daysIn(y, mo);
       var days = r.every === 'semimonthly' ? [15, last] : [Math.min(r.day || 1, last)];
-      if (r.every === 'yearly' && start && mo !== start.getMonth()) continue;
+      var k = CYCLE_MONTHS[r.every] || 1;
+      if (k > 1 && start && (((y - start.getFullYear()) * 12 + mo - start.getMonth()) % k + k) % k !== 0) continue;
       days.forEach(function (dd) { var x = new Date(y, mo, dd); if (x >= from && x <= to && (!start || x >= start)) out.push(x); });
     }
     return out.sort(function (a, b) { return a - b; });
@@ -54,7 +72,101 @@ const Money = (() => { const module = { exports: {} };
     return o[0] || null;
   }
   function monthlyAmount(r) {
-    return { weekly: 52 / 12, biweekly: 26 / 12, semimonthly: 2, monthly: 1, yearly: 1 / 12 }[r.every] * r.amt;
+    return { weekly: 52 / 12, biweekly: 26 / 12, semimonthly: 2, monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, yearly: 1 / 12 }[r.every] * r.amt;
+  }
+  // Bills that are saved up for count as their monthly set-aside, not on the day they land.
+  // Items log themselves unless set to be paid by hand (auto: false).
+  var isAuto = function (r) { return r.auto !== false; };
+  var savesUp = function (r) { return r.amt < 0 && !!r.save_up; };
+  function setAsideTotal(rec) { return round2(rec.filter(savesUp).reduce(function (a, r) { return a + (+r.set_aside || 0); }, 0)); }
+  var recId = function (r, due) { return 'r:' + r.id + ':' + (typeof due === 'string' ? due : ymd(due)); };
+  var addDays = function (d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); };
+
+  // ---------- accounts ----------
+  // Balance of every account, from its opening amount plus the entries that name it.
+  function balances(h) {
+    var out = {};
+    (h.accounts || []).forEach(function (a) { out[a.id] = +a.opening || 0; });
+    h.entries.forEach(function (e) {
+      if (e.acct && out[e.acct] != null) out[e.acct] += e.amt;
+      if (e.cat === 'xfer' && e.to && out[e.to] != null) out[e.to] -= e.amt;
+    });
+    Object.keys(out).forEach(function (k) { out[k] = round2(out[k]); });
+    return out;
+  }
+  // The opening amount that makes an account show `now` today, given what's already logged to it.
+  function openingFor(h, acctId, now) {
+    var b = balances(Object.assign({}, h, { accounts: [{ id: acctId, opening: 0 }] }))[acctId] || 0;
+    return round2(now - b);
+  }
+
+  // ---------- save-up bills ----------
+  // Money set aside for one bill: what was saved as of fund_as_of, plus set_aside on the 1st of every
+  // month since, less what that bill has been paid from it since.
+  function fund(r, entries, today) {
+    var asOf = r.fund_as_of ? parse(r.fund_as_of) : today, months = 0;
+    for (var m = addMonths(asOf, 1); m <= today; m = addMonths(m, 1)) months++;
+    var paid = entries.filter(function (e) { return e.fund === r.id && parse(e.date) >= asOf; }).reduce(function (a, e) { return a - e.amt; }, 0);
+    var saved = round2((+r.fund_saved || 0) + months * (+r.set_aside || 0) - paid);
+    var next = nextDue(r, entries, today), due = next ? next.due : null;
+    var monthsLeft = 0; if (due) for (var x = addMonths(today, 1); x <= due; x = addMonths(x, 1)) monthsLeft++;
+    var expect = -r.amt, willHave = round2(saved + monthsLeft * (+r.set_aside || 0));
+    return {
+      saved: saved, due: due, expect: expect, monthsLeft: monthsLeft, willHave: willHave, short: round2(Math.max(0, expect - willHave)),
+      suggest: monthsLeft ? Math.ceil(Math.max(0, expect - saved) / monthsLeft) : round2(Math.max(0, expect - saved)),
+      even: Math.ceil(expect / (CYCLE_MONTHS[r.every] || 1))
+    };
+  }
+
+  // ---------- bills you pay yourself ----------
+  // The next unpaid due date of a recurring item (looking back 60 days for one still unpaid), with its pay window.
+  function nextDue(r, entries, today) {
+    var have = {}; entries.forEach(function (e) { have[e.id] = 1; });
+    var from = addDays(today, -60), start = r.start ? parse(r.start) : null;
+    if (r.post_from && parse(r.post_from) > from) from = parse(r.post_from);
+    if (start && start > from) from = start;
+    var list = occurrences(r, from, addDays(today, 400));
+    for (var i = 0; i < list.length; i++) {
+      var d = list[i];
+      if (have[recId(r, d)]) continue;
+      if (isAuto(r) && d < today) continue;
+      return window_(r, d, today);
+    }
+    return null;
+  }
+  function window_(r, due, today) {
+    var open = r.open_before != null && r.open_before !== '' ? addDays(due, -r.open_before) : null;
+    var remind = r.remind_before != null && r.remind_before !== '' ? addDays(due, -r.remind_before) : null;
+    var fee = r.fee_after != null && r.fee_after !== '' ? addDays(due, +r.fee_after) : null;
+    var days = Math.round((due - today) / 864e5), status;
+    if (fee && today >= fee) status = 'late';
+    else if (days < 0) status = 'overdue';
+    else if (days === 0) status = 'today';
+    else if (open && today >= open) status = 'open';
+    else status = 'upcoming';
+    return { r: r, due: due, open: open, remind: remind, fee: fee, days: days, status: status, id: recId(r, due) };
+  }
+  // Bills to pay by hand that need attention: open to pay, due within 10 days, overdue or late.
+  function billsToPay(h, today) {
+    return h.recurring.filter(function (r) { return r.amt < 0 && r.active !== false && !isAuto(r); }).map(function (r) { return nextDue(r, h.entries, today); })
+      .filter(function (b) { return b && (b.status !== 'upcoming' || b.days <= 10 || (b.remind && today >= b.remind)); })
+      .sort(function (a, b) { return a.due - b.due; });
+  }
+
+  // ---------- recurring items that log themselves ----------
+  // Entries to add for paychecks and auto-pay bills whose dates have come, since post_from.
+  function autoPost(h, today) {
+    var have = {}, out = []; h.entries.forEach(function (e) { have[e.id] = 1; });
+    h.recurring.forEach(function (r) {
+      if (!isAuto(r) || r.active === false) return;
+      var from = r.post_from ? parse(r.post_from) : today;
+      if (r.last_posted) { var lp = addDays(parse(r.last_posted), 1); if (lp > from) from = lp; }
+      occurrences(r, from, today).forEach(function (d) {
+        var id = recId(r, d); if (have[id]) return;
+        out.push({ id: id, date: ymd(d), name: r.name, cat: r.amt > 0 ? 'inc' : r.cat, amt: r.amt, who: 'Auto', src: 'recurring', note: '', acct: r.acct || null, fund: savesUp(r) ? r.id : null });
+      });
+    });
+    return out;
   }
 
   // ---------- formulas ----------
@@ -88,23 +200,23 @@ const Money = (() => { const module = { exports: {} };
     var out = {};
     entries.forEach(function (e) {
       var d = parse(e.date);
-      if (d.getFullYear() !== y || d.getMonth() !== m || e.amt >= 0) return;
+      if (d.getFullYear() !== y || d.getMonth() !== m || e.amt >= 0 || e.cat === 'xfer' || e.fund) return;
       out[e.cat || '_'] = (out[e.cat || '_'] || 0) - e.amt;
     });
     return out;
   }
   function incomeIn(entries, y, m) {
-    return entries.reduce(function (a, e) { var d = parse(e.date); return a + (e.amt > 0 && d.getFullYear() === y && d.getMonth() === m ? e.amt : 0); }, 0);
+    return entries.reduce(function (a, e) { var d = parse(e.date); return a + (e.amt > 0 && e.cat !== 'xfer' && d.getFullYear() === y && d.getMonth() === m ? e.amt : 0); }, 0);
   }
   function expectedIncome(rec) { return round2(rec.filter(function (r) { return r.amt > 0; }).reduce(function (a, r) { return a + monthlyAmount(r); }, 0)); }
-  function billsTotal(rec) { return round2(-rec.filter(function (r) { return r.amt < 0; }).reduce(function (a, r) { return a + monthlyAmount(r); }, 0)); }
+  function billsTotal(rec) { return round2(-rec.filter(function (r) { return r.amt < 0 && !savesUp(r); }).reduce(function (a, r) { return a + monthlyAmount(r); }, 0)); }
 
   // Values the formulas can use, for one category in the month containing `on`.
   function context(h, cat, on) {
     var y = on.getFullYear(), m = on.getMonth(), back = function (k) { var d = addMonths(on, -k); return spentBy(h.entries, d.getFullYear(), d.getMonth()); };
     var last = cat ? (back(1)[cat.id] || 0) : 0;
     var avg = cat ? ([1, 2, 3].reduce(function (a, k) { return a + (back(k)[cat.id] || 0); }, 0) / 3) : 0;
-    return { take: expectedIncome(h.recurring), gross: h.gross || 0, bills: billsTotal(h.recurring), last: round2(last), avg3: round2(avg), y: y, m: m };
+    return { take: expectedIncome(h.recurring), gross: h.gross || 0, bills: round2(billsTotal(h.recurring) + setAsideTotal(h.recurring)), last: round2(last), avg3: round2(avg), y: y, m: m };
   }
   function budgetOf(h, cat, on) {
     if (cat.mode === 'formula') { var v = evalFormula(cat.f, context(h, cat, on)); return v == null ? 0 : Math.max(0, v); }
@@ -123,7 +235,7 @@ const Money = (() => { const module = { exports: {} };
     });
     var planned = round2(cats.reduce(function (a, c) { return a + c.budget; }, 0));
     var totalSpent = round2(Object.keys(spent).reduce(function (a, k) { return a + spent[k]; }, 0));
-    return { cats: cats, planned: planned, spent: totalSpent, left: round2(planned - totalSpent), income: round2(incomeIn(h.entries, y, m)), expected: expectedIncome(h.recurring), uncategorized: round2(spent._ || 0) };
+    return { cats: cats, planned: planned, spent: totalSpent, left: round2(planned - totalSpent), income: round2(incomeIn(h.entries, y, m)), expected: expectedIncome(h.recurring), setAside: setAsideTotal(h.recurring), uncategorized: round2(spent._ || 0) };
   }
 
   // ---------- projection: what next month (or any month ahead) should look like ----------
@@ -136,6 +248,7 @@ const Money = (() => { const module = { exports: {} };
     var from = new Date(y, m, 1), to = new Date(y, m, daysIn(y, m));
     var inc = 0, billsByCat = {}, lines = [];
     h.recurring.forEach(function (r) {
+      if (savesUp(r)) { lines.push({ name: r.name + ' (set aside)', amt: -round2(+r.set_aside || 0), times: 1 }); return; }
       var n = occurrences(r, from, to).length; if (!n) return;
       if (r.amt > 0) inc += n * r.amt; else billsByCat[r.cat || '_'] = (billsByCat[r.cat || '_'] || 0) - n * r.amt;
       lines.push({ name: r.name, amt: round2(n * r.amt), times: n });
@@ -143,7 +256,7 @@ const Money = (() => { const module = { exports: {} };
     var dayFrac = today.getDate() / daysIn(today.getFullYear(), today.getMonth());
     var now = spentBy(h.entries, today.getFullYear(), today.getMonth());
     var hist = [1, 2, 3].map(function (k) { var d = addMonths(today, -k); return spentBy(h.entries, d.getFullYear(), d.getMonth()); });
-    var recNow = {}; h.recurring.forEach(function (r) { if (r.amt < 0) recNow[r.cat || '_'] = (recNow[r.cat || '_'] || 0) - occurrences(r, new Date(today.getFullYear(), today.getMonth(), 1), today).length * r.amt; });
+    var recNow = {}; h.recurring.forEach(function (r) { if (r.amt < 0 && !savesUp(r)) recNow[r.cat || '_'] = (recNow[r.cat || '_'] || 0) - occurrences(r, new Date(today.getFullYear(), today.getMonth(), 1), today).length * r.amt; });
     var cats = h.categories.map(function (c) {
       var budget = budgetOf(h, c, target), bills = billsByCat[c.id] || 0, variable;
       if (c.mode === 'save') variable = Math.max(0, +c.amount || 0);
@@ -155,8 +268,9 @@ const Money = (() => { const module = { exports: {} };
       var total = round2(bills + variable);
       return { cat: c, budget: round2(budget), projected: total, bills: round2(bills), over: total > budget + 0.5 };
     });
-    var spend = round2(cats.reduce(function (a, c) { return a + c.projected; }, 0) + (billsByCat._ || 0));
-    return { month: from, income: round2(inc), spend: spend, net: round2(inc - spend), cats: cats, lines: lines, method: method };
+    var setAside = setAsideTotal(h.recurring);
+    var spend = round2(cats.reduce(function (a, c) { return a + c.projected; }, 0) + (billsByCat._ || 0) + setAside);
+    return { month: from, income: round2(inc), spend: spend, setAside: setAside, net: round2(inc - spend), cats: cats, lines: lines, method: method };
   }
 
   // ---------- "Can we afford it?" ----------
@@ -184,7 +298,7 @@ const Money = (() => { const module = { exports: {} };
   // ---------- reports ----------
   function report(h, today, period) {
     var y = today.getFullYear(), m = today.getMonth(), d = today.getDate(), bars = [], from, to;
-    var sumExp = function (a, b) { return 0 - h.entries.filter(function (e) { var x = parse(e.date); return e.amt < 0 && x >= a && x <= b; }).reduce(function (s, e) { return s + e.amt; }, 0) || 0; };
+    var sumExp = function (a, b) { return 0 - h.entries.filter(function (e) { var x = parse(e.date); return e.amt < 0 && e.cat !== 'xfer' && x >= a && x <= b; }).reduce(function (s, e) { return s + e.amt; }, 0) || 0; };
     if (period === 'week') {
       from = new Date(y, m, d - 6); to = new Date(y, m, d);
       for (var i = 0; i < 7; i++) { var x = new Date(y, m, d - 6 + i); bars.push([x.toLocaleDateString('en-US', { weekday: 'short' }), sumExp(x, x)]); }
@@ -198,7 +312,7 @@ const Money = (() => { const module = { exports: {} };
       from = new Date(y, 0, 1); to = new Date(y, 11, 31);
       for (var mm = 0; mm < 12; mm++) bars.push([new Date(y, mm, 1).toLocaleDateString('en-US', { month: 'narrow' }), sumExp(new Date(y, mm, 1), new Date(y, mm + 1, 0))]);
     }
-    var inRange = h.entries.filter(function (e) { var x = parse(e.date); return x >= from && x <= to; });
+    var inRange = h.entries.filter(function (e) { var x = parse(e.date); return e.cat !== 'xfer' && x >= from && x <= to; });
     var byCat = {}; inRange.forEach(function (e) { if (e.amt < 0) byCat[e.cat || '_'] = (byCat[e.cat || '_'] || 0) - e.amt; });
     var top = Object.keys(byCat).map(function (k) { var c = h.categories.find(function (c) { return c.id === k; }); return [c ? c.name : 'Needs a category', round2(byCat[k])]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 6);
     var spent = round2(inRange.reduce(function (a, e) { return a + (e.amt < 0 ? -e.amt : 0); }, 0));
@@ -244,9 +358,55 @@ const Money = (() => { const module = { exports: {} };
     });
   }
 
+  // ---------- notices (shared by the server and demo mode) ----------
+  var MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var dollars = function (n) { return '$' + Math.round(Math.abs(n)).toLocaleString('en-US'); };
+  var shortDate = function (d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+  function notices(h, today, prefs) {
+    var out = [], mk = monthKey(today), tomorrow = addDays(today, 1), same = function (a, b) { return a && b && a - b === 0; };
+    if (prefs.bills) {
+      h.recurring.forEach(function (r) {
+        if (r.amt >= 0 || r.active === false) return;
+        if (isAuto(r)) {
+          if (occurrences(r, tomorrow, tomorrow).length) out.push({ kind: 'bill', title: r.name + ' is due tomorrow', body: dollars(r.amt) + ' goes out ' + tomorrow.toLocaleDateString('en-US', { weekday: 'long' }) + '.', key: 'bill:' + r.id + ':' + ymd(tomorrow) });
+        } else {
+          var b = nextDue(r, h.entries, today); if (!b) return;
+          var due = ymd(b.due), when = 'Due ' + shortDate(b.due) + (b.fee ? ', late fees after ' + shortDate(addDays(b.fee, -1)) : '') + '.';
+          if (same(b.remind, today)) out.push({ kind: 'bill', title: 'Reminder: pay ' + r.name, body: dollars(r.amt) + '. ' + when, key: 'remind:' + r.id + ':' + due });
+          if (same(b.open, today)) out.push({ kind: 'bill', title: r.name + ' can be paid now', body: dollars(r.amt) + '. ' + when, key: 'open:' + r.id + ':' + due });
+          if (same(b.due, tomorrow)) out.push({ kind: 'bill', title: r.name + ' is due tomorrow', body: dollars(r.amt) + ' and not marked paid yet.', key: 'bill:' + r.id + ':' + due });
+          if (same(b.fee, tomorrow)) out.push({ kind: 'bill', title: 'Late fees on ' + r.name + ' start tomorrow', body: 'It was due ' + shortDate(b.due) + ' and isn\u2019t marked paid.', key: 'fee:' + r.id + ':' + due });
+        }
+        if (savesUp(r)) {
+          var f = fund(r, h.entries, today);
+          if (f.due && f.monthsLeft === 0 && (f.due - today) / 864e5 <= 7 && f.saved < f.expect) out.push({ kind: 'bill', title: r.name + ': ' + dollars(f.saved) + ' saved', body: 'About ' + dollars(f.expect) + ' is due ' + shortDate(f.due) + '. ' + dollars(f.expect - f.saved) + ' more needed.', key: 'fund:' + r.id + ':' + ymd(f.due) });
+        }
+      });
+    }
+    if (prefs.over) {
+      monthSummary(h, today).cats.forEach(function (c) {
+        if (c.cat.mode === 'save' || !c.cat.warn || !c.budget) return;
+        if (c.over) out.push({ kind: 'over', title: c.cat.name + ' is over budget', body: dollars(c.spent) + ' of ' + dollars(c.budget) + ' this month.', key: 'over:' + c.cat.id + ':' + mk });
+        else if (c.spent >= c.budget * 0.8) out.push({ kind: 'over', title: c.cat.name + ' is at ' + Math.round(c.spent / c.budget * 100) + '%', body: dollars(c.budget - c.spent) + ' left for ' + MONL[today.getMonth()] + '.', key: 'over80:' + c.cat.id + ':' + mk });
+      });
+    }
+    if (prefs.reconcile && (today.getDate() - 1) % 3 === 0 && today.getDate() <= 25) {
+      var last = new Date(today.getFullYear(), today.getMonth() - 1, 1), lk = monthKey(last);
+      if (!h.reconciliations.some(function (r) { return r.month === lk && r.status === 'done'; })) out.push({ kind: 'reconcile', title: MONL[last.getMonth()] + ' statement check', body: 'Import the statement so every entry is matched to the bank.', key: 'reconcile:' + lk + ':' + ymd(today) });
+    }
+    if (prefs.plans) {
+      h.plans.forEach(function (p) {
+        var a = afford(h, p, today);
+        if (!a.ok && a.months > 0) out.push({ kind: 'plan', title: p.name + ' is ' + dollars(a.short) + ' short', body: 'At this rate. Setting aside ' + dollars(a.perMonth) + ' a month would cover it.', key: 'plan:' + p.id + ':' + mk });
+      });
+    }
+    return out;
+  }
+
   var api = {
     pad: pad, ymd: ymd, parse: parse, daysIn: daysIn, monthKey: monthKey, addMonths: addMonths, round2: round2,
-    EVERY: EVERY, occurrences: occurrences, nextDate: nextDate, monthlyAmount: monthlyAmount,
+    EVERY: EVERY, CYCLE_MONTHS: CYCLE_MONTHS, occurrences: occurrences, addDays: addDays, recId: recId, savesUp: savesUp, isAuto: isAuto, setAsideTotal: setAsideTotal,
+    balances: balances, openingFor: openingFor, fund: fund, nextDue: nextDue, billsToPay: billsToPay, autoPost: autoPost, notices: notices, nextDate: nextDate, monthlyAmount: monthlyAmount,
     VARS: VARS, tokenText: tokenText, evalFormula: evalFormula, context: context, budgetOf: budgetOf, ruleText: ruleText,
     expectedIncome: expectedIncome, billsTotal: billsTotal, monthSummary: monthSummary, spentBy: spentBy,
     project: project, afford: afford, report: report, parseCSV: parseCSV, reconcile: reconcile
@@ -260,14 +420,13 @@ return module.exports; })();
 // ===== main.ts =====// Ch-Ching notifications. Runs every hour from the schedule in supabase/push-schedule.sql.
 // For each person whose chosen hour it is (in their own time zone), it adds notices to their inbox
 // and pushes the new ones to their phones, with the unread count for the app icon badge.
-//   bills      a recurring bill lands tomorrow
+//   bills      a recurring bill lands tomorrow; for bills you pay yourself, also your reminder day, the day
+//              it can first be paid, and the day before late fees; a save-up bill that is short
 //   over       a category reaches 80%, or goes over
 //   reconcile  last month's statement check isn't done (the 1st, then every 3 days)
 //   plan       a "Can we afford it?" plan is short at the current rate (once a month)
 
 const env = (k: string) => Deno.env.get(k) || '';
-const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const money = (n: number) => '$' + Math.round(Math.abs(n)).toLocaleString('en-US');
 
 function localNow(tz: string) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' })
@@ -275,35 +434,9 @@ function localNow(tz: string) {
   return { today: new Date(+parts.year, +parts.month - 1, +parts.day), hour: +parts.hour % 24 };
 }
 
-// Notices due for one household on one day. Pure, so it is easy to test.
+// Notices due for one household on one day. The rules live in js/money.js (Money.notices), shared with the app.
 export function noticesFor(h: any, today: Date, prefs: any) {
-  const out: { kind: string; title: string; body: string; key: string }[] = [];
-  const M = Money, mk = M.monthKey(today);
-  if (prefs.bills) {
-    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-    for (const r of h.recurring) {
-      if (r.amt >= 0 || r.active === false) continue;
-      if (M.occurrences(r, tomorrow, tomorrow).length) out.push({ kind: 'bill', title: `${r.name} is due tomorrow`, body: `${money(r.amt)} goes out ${tomorrow.toLocaleDateString('en-US', { weekday: 'long' })}.`, key: `bill:${r.id}:${M.ymd(tomorrow)}` });
-    }
-  }
-  if (prefs.over) {
-    for (const c of M.monthSummary(h, today).cats) {
-      if (c.cat.mode === 'save' || !c.cat.warn || !c.budget) continue;
-      if (c.over) out.push({ kind: 'over', title: `${c.cat.name} is over budget`, body: `${money(c.spent)} of ${money(c.budget)} this month.`, key: `over:${c.cat.id}:${mk}` });
-      else if (c.spent >= c.budget * 0.8) out.push({ kind: 'over', title: `${c.cat.name} is at ${Math.round(c.spent / c.budget * 100)}%`, body: `${money(c.budget - c.spent)} left for ${MONL[today.getMonth()]}.`, key: `over80:${c.cat.id}:${mk}` });
-    }
-  }
-  if (prefs.reconcile && (today.getDate() - 1) % 3 === 0 && today.getDate() <= 25) {
-    const last = new Date(today.getFullYear(), today.getMonth() - 1, 1), lk = M.monthKey(last);
-    if (!h.reconciliations.some((r: any) => r.month === lk && r.status === 'done')) out.push({ kind: 'reconcile', title: `${MONL[last.getMonth()]} statement check`, body: 'Import the statement so every entry is matched to the bank.', key: `reconcile:${lk}:${M.ymd(today)}` });
-  }
-  if (prefs.plans) {
-    for (const p of h.plans) {
-      const a = M.afford(h, p, today);
-      if (!a.ok && a.months > 0) out.push({ kind: 'plan', title: `${p.name} is ${money(a.short)} short`, body: `At this rate. Setting aside ${money(a.perMonth)} a month would cover it.`, key: `plan:${p.id}:${mk}` });
-    }
-  }
-  return out;
+  return Money.notices(h, today, prefs);
 }
 
 Deno.serve(async (req) => {
@@ -322,12 +455,12 @@ Deno.serve(async (req) => {
       const hid = m.household_id;
       if (!cache[hid]) {
         const q = (t: string) => db.from(t).select('*').eq('household_id', hid).then((r: any) => r.data || []);
-        const since = Money.ymd(new Date(today.getFullYear(), today.getMonth() - 4, 1));
+        const since = Money.ymd(new Date(today.getFullYear(), today.getMonth() - 13, 1));
         const [hh, categories, recurring, plans, reconciliations, entries] = await Promise.all([
           db.from('households').select('*').eq('id', hid).single().then((r: any) => r.data), q('categories'), q('recurring'), q('plans'), q('reconciliations'),
           db.from('entries').select('*').eq('household_id', hid).gte('date', since).then((r: any) => r.data || [])
         ]);
-        const num = (rows: any[]) => rows.map((o) => { for (const k of ['amt', 'amount', 'goal', 'saved', 'cost']) if (o[k] != null) o[k] = +o[k]; return o; });
+        const num = (rows: any[]) => rows.map((o) => { for (const k of ['amt', 'amount', 'goal', 'saved', 'cost', 'set_aside', 'fund_saved', 'open_before', 'remind_before', 'fee_after']) if (o[k] != null) o[k] = +o[k]; return o; });
         cache[hid] = { gross: +(hh?.gross || 0), categories: num(categories).sort((a: any, b: any) => a.sort - b.sort), recurring: num(recurring).filter((r: any) => r.active !== false), plans: num(plans), reconciliations, entries: num(entries) };
       }
       const due = noticesFor(cache[hid], today, p);

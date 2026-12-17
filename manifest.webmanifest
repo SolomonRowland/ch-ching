@@ -1,7 +1,7 @@
 {
   "name": "Ch-Ching",
   "short_name": "Ch-Ching",
-  "description": "One household budget for the two of you.",
+  "description": "Hear it before you spend it. One household budget for the two of us.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

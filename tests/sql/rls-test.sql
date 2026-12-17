@@ -11,12 +11,15 @@ create temp table t_ids (hid uuid, code text);
 insert into t_ids (hid) select public.create_household('Rowland household', 'Solomon');
 update t_ids set code = public.create_invite(hid);
 insert into public.categories (household_id, id, name, amount) select hid, 'groc', 'Groceries', 700 from t_ids;
-insert into public.entries (household_id, id, date, name, cat, amt, who) select hid, 'e1', current_date, 'Grocery store', 'groc', -86.41, 'Solomon' from t_ids;
+insert into public.accounts (household_id, id, name, institution, kind, opening, spend_default) select hid, 'chk', 'Checking', 'Resource Bank', 'checking', 2000, true from t_ids;
+insert into public.recurring (household_id, id, name, amt, every, day, start, cat, acct, auto, open_before, remind_before, fee_after, save_up, set_aside, fund_saved, fund_as_of) select hid, 'w', 'Waterman city bill', -80, 'quarterly', 31, current_date, 'groc', 'chk', false, 20, 10, 5, true, 25, 50, current_date from t_ids;
+insert into public.entries (household_id, id, date, name, cat, amt, who, acct) select hid, 'e1', current_date, 'Grocery store', 'groc', -86.41, 'Solomon', 'chk' from t_ids;
 
 -- A stranger sees nothing and cannot write into the household.
 select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
 do $$ begin
   if (select count(*) from public.entries) <> 0 then raise exception 'stranger can read entries'; end if;
+  if (select count(*) from public.accounts) <> 0 then raise exception 'stranger can read accounts'; end if;
   if (select count(*) from public.households) <> 0 then raise exception 'stranger can read households'; end if;
   begin
     insert into public.entries (household_id, id, date, name, amt) select hid, 'x', current_date, 'hack', -1 from t_ids;
@@ -53,6 +56,7 @@ do $$ begin
   if (select count(*) from public.notifications) <> 1 then raise exception 'cannot see own notifications'; end if;
   if (select amount from public.categories where id = 'groc') <> 750 then raise exception 'did not see spouse''s change'; end if;
   if (select count(*) from public.entries) <> 2 then raise exception 'did not see spouse''s entry'; end if;
+  if (select count(*) from public.accounts) <> 1 then raise exception 'spouse cannot see accounts'; end if;
 end $$;
 reset role;
 select 'All access rule checks passed' as result;
