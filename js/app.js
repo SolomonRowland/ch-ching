@@ -214,7 +214,7 @@
   function login() {
     var a = UI.auth, m = a.mode;
     var title = { signin: 'Sign in', signup: 'Create your account', reset: 'Reset your password', newpw: 'Choose a new password' }[m];
-    return '<div class="login"><div class="brand">' + bigMark() + '<h1>Ch-Ching</h1><p>Hear it before you spend it.</p></div>' +
+    return '<div class="login"><div class="brand">' + bigMark() + '' + wordmark() + '<p>Hear it before you spend it.</p></div>' +
       '<form class="card stack" id="authf" data-mode="' + m + '"><h2 style="font-size:18px">' + title + '</h2>' +
       (m === 'signup' ? '<label class="fld"><span class="lab">Your first name</span><input id="au-name" autocomplete="given-name" required></label>' : '') +
       (m !== 'newpw' ? '<label class="fld"><span class="lab">Email</span><input id="au-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>' : '') +
@@ -224,6 +224,9 @@
       (m === 'signin' ? '<button type="button" class="btn s" data-a="magic">Email me a sign-in link</button><div class="spread" style="margin:0"><button type="button" class="link" data-a="authmode" data-v="reset">Forgot password?</button><button type="button" class="link" data-a="authmode" data-v="signup">Create an account</button></div>' : '<button type="button" class="link" style="align-self:center" data-a="authmode" data-v="signin">Back to sign in</button>') +
       '</form><div class="card row" style="align-items:flex-start">' + ic('users', 'color:var(--ac)') + '<p class="mu" style="margin:0;font-size:14px">You and your wife each have your own sign-in. You both see and edit the same household budget, and every entry shows who logged it.</p></div></div>';
   }
+  // The name, with the logo's cent sign standing in for both C's.
+  function cent() { return '<svg class="cent" viewBox="280 196 480 628" aria-hidden="true"><path d="M690 352a212 212 0 1 0 0 320" fill="none" stroke="currentColor" stroke-width="100" stroke-linecap="round"/><path d="M520 214V806" stroke="currentColor" stroke-width="64" stroke-linecap="round"/></svg>'; }
+  function wordmark() { return '<h1 class="wordmark" aria-label="Ch-Ching">' + cent() + '<span aria-hidden="true">h-</span>' + cent() + '<span aria-hidden="true">hing</span></h1>'; }
   function bigMark() { return '<img class="bigmark" src="icons/logo.svg" width="76" height="76" alt="">'; }
   function setup() {
     var a = UI.auth;
@@ -403,7 +406,7 @@
     document.body.classList.toggle('plain', !!LOOK.plain);
     var main = $('main'), st = main ? main.scrollTop : 0;
     var app = $('#app');
-    if (UI.screen === 'loading') app.innerHTML = '<div class="login"><div class="brand">' + bigMark() + '<h1>Ch-Ching</h1><p>Loading…</p></div></div>';
+    if (UI.screen === 'loading') app.innerHTML = '<div class="login"><div class="brand">' + bigMark() + '' + wordmark() + '<p>Loading…</p></div></div>';
     else if (UI.screen === 'login') app.innerHTML = login();
     else if (UI.screen === 'setup') app.innerHTML = setup();
     else app.innerHTML = head() + '<main id="main">' + { home: home, budget: budget, expenses: expenses, reports: reports }[UI.tab]() + '</main>' + navBar();
