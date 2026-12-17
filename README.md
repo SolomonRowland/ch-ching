@@ -1,6 +1,6 @@
 # Ch-Ching
 
-One household budget for the two of us. A phone-first web app at **https://chching.roveloper.com**.
+*Hear it before we spend it.* One household budget for the two of us. A phone-first web app at **https://chching.roveloper.com**.
 
 - **Home:** what's left this month, bills coming up, and the monthly statement check.
 - **Budget:** your own categories, each with a fixed amount, a percent of income, or a formula (`take * 10%`, `avg3 + 50`).
