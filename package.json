@@ -2,7 +2,7 @@
   "name": "ch-ching",
   "version": "1.0.0",
   "private": true,
-  "description": "Ch-Ching: Hear it before we spend it.",
+  "description": "Ch-Ching: Hear it before you spend it.",
   "scripts": {
     "start": "python3 -m http.server 8766",
     "test": "node --test tests/money.test.js && node --experimental-strip-types --test tests/notify.test.mjs",

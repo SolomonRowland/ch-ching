@@ -214,7 +214,7 @@
   function login() {
     var a = UI.auth, m = a.mode;
     var title = { signin: 'Sign in', signup: 'Create your account', reset: 'Reset your password', newpw: 'Choose a new password' }[m];
-    return '<div class="login"><div class="brand">' + bigMark() + '<h1>Ch-Ching</h1><p>Hear it before we spend it.</p></div>' +
+    return '<div class="login"><div class="brand">' + bigMark() + '<h1>Ch-Ching</h1><p>Hear it before you spend it.</p></div>' +
       '<form class="card stack" id="authf" data-mode="' + m + '"><h2 style="font-size:18px">' + title + '</h2>' +
       (m === 'signup' ? '<label class="fld"><span class="lab">Your first name</span><input id="au-name" autocomplete="given-name" required></label>' : '') +
       (m !== 'newpw' ? '<label class="fld"><span class="lab">Email</span><input id="au-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>' : '') +
