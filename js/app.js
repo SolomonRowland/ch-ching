@@ -139,7 +139,7 @@
       '<button class="rb" data-a="ov" data-v="search" aria-label="Search">' + ic('search') + '</button>' +
       '<button class="rb" data-a="ov" data-v="settings" aria-label="Settings' + (n ? ', ' + n + ' new notifications' : '') + '">' + ic('gear') + (n ? '<span class="cnt">' + n + '</span>' : (UI.latest ? '<span class="dot"></span>' : '')) + '</button></header>';
   }
-  function mark() { return '<svg viewBox="0 0 40 40" width="40" height="40"><rect width="40" height="40" rx="12" fill="#17191C"/><path d="M26.5 14.2a8 8 0 1 0 0 11.6" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M20 9.5v3 M20 27.5v3" stroke="var(--ac)" stroke-width="3.2" stroke-linecap="round"/></svg>'; }
+  function mark() { return '<img src="icons/logo.svg" width="40" height="40" alt="">'; }
   function navBar() {
     return '<nav>' + [['home', 'Home', 'home'], ['budget', 'Budget', 'budget'], ['expenses', 'Expenses', 'exp'], ['reports', 'Reports', 'rep']].map(function (x) {
       return '<button class="' + (UI.tab === x[0] ? 'on' : '') + '" data-a="tab" data-v="' + x[0] + '"' + (UI.tab === x[0] ? ' aria-current="page"' : '') + '>' + ic(x[2]) + x[1] + '</button>';
@@ -224,7 +224,7 @@
       (m === 'signin' ? '<button type="button" class="btn s" data-a="magic">Email me a sign-in link</button><div class="spread" style="margin:0"><button type="button" class="link" data-a="authmode" data-v="reset">Forgot password?</button><button type="button" class="link" data-a="authmode" data-v="signup">Create an account</button></div>' : '<button type="button" class="link" style="align-self:center" data-a="authmode" data-v="signin">Back to sign in</button>') +
       '</form><div class="card row" style="align-items:flex-start">' + ic('users', 'color:var(--ac)') + '<p class="mu" style="margin:0;font-size:14px">You and your wife each have your own sign-in. You both see and edit the same household budget, and every entry shows who logged it.</p></div></div>';
   }
-  function bigMark() { return '<svg viewBox="0 0 40 40" width="68" height="68" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#17191C"/><path d="M26.5 14.2a8 8 0 1 0 0 11.6" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M20 9.5v3 M20 27.5v3" stroke="var(--ac)" stroke-width="3.2" stroke-linecap="round"/></svg>'; }
+  function bigMark() { return '<img class="bigmark" src="icons/logo.svg" width="76" height="76" alt="">'; }
   function setup() {
     var a = UI.auth;
     return '<div class="login"><div class="brand">' + bigMark() + '<h1>Welcome, ' + esc(me()) + '</h1><p>Start your household budget, or join the one your spouse started.</p></div>' +
