@@ -21,6 +21,21 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=cat][data-v=fun]'); await expect('This month it comes to'); await shot('formula');
   await tap('[data-a=fclear]'); await tap('[data-a=ftok][data-v="v|take"]'); await tap('[data-a=ftok][data-v="o|×"]'); await p.fill('#c-num', '3'); await tap('[data-a=fnum][data-v="%"]'); await tap('[data-a=savecat]');
   await shot('after-formula'); await tap('[data-a=rec][data-v=""]'); await shot('rec-form'); await p.fill('#r-name', 'Gym'); await p.fill('#r-amt', '40'); await tap('[data-a=saverec]'); await expect('Gym');
+  // Save-up bills and pay windows.
+  await expect('Saving up for bills'); await expect('Waterman city bill'); await shot('budget-saveup');
+  await tap('[data-a=rec][data-v=r8]'); await expect('Save up for it'); await expect('Saved for it so far'); await shot('rec-saveup');
+  await p.fill('#r-aside', '28'); await tap('[data-a=saverec]'); await expect('Setting aside $28/mo');
+  await tap('[data-a=rec][data-v=r7]'); await expect('Pay window'); await expect('Earliest I can pay'); await shot('rec-paywindow'); await tap('[data-a=close]');
+  await tap('[data-a=rec][data-v=""]'); await p.fill('#r-name', 'Trash pickup'); await p.fill('#r-amt', '90'); await p.selectOption('#r-every', 'quarterly');
+  await tap('[data-a=rauto][data-v=me]'); await tap('[data-a=rsave]'); await expect('is about $30 a month'); await tap('[data-a=saverec]'); await expect('Trash pickup');
+  // Accounts, bills to pay, moving money.
+  await tap('[data-a=tab][data-v=home]'); await expect('Bills to pay'); await expect('Electric and gas'); await expect('Accounts ·');
+  await p.evaluate(() => document.querySelector('main').scrollTo(0, 420)); await shot('home-bills-accounts');
+  await tap('[data-a=paybill][data-v=r7]'); await expect('Mark paid'); await shot('pay-bill'); await p.fill('#d-amt', '176.40'); await tap('[data-a=saveentry]');
+  if ((await p.content()).includes('data-v="r7">Pay<')) throw new Error('Paid bill still listed');
+  await tap('[data-a=acct][data-v=cash]'); await expect('Balance today'); await shot('account'); await p.fill('#a-bal', '500'); await tap('[data-a=saveacct]'); await expect('$500.00');
+  await tap('[data-a=move]'); await expect('Move it'); await p.fill('#d-amt', '60'); await tap('[data-a=dto][data-v=cash]'); await shot('move'); await tap('[data-a=saveentry]'); await expect('$560.00');
+  await tap('[data-a=add]'); await p.fill('#d-amt', '50'); await p.fill('#d-name', 'Dinner'); await tap('[data-a=dacct][data-v=cash]'); await shot('expense-from-account'); await tap('[data-a=saveentry]'); await expect('$510.00');
   await tap('[data-a=tab][data-v=expenses]'); await shot('expenses');
   await tap('[data-a=ov][data-v=import]'); await tap('[data-a=sample]'); await expect('Match your entries'); await shot('import-review');
   await p.selectOption('select[data-c=impcat]', 'fun'); await tap('[data-a=remember]'); await tap('[data-a=impgo]'); await expect('reconciled'); await shot('import-done'); await tap('[data-a=impdone]');
@@ -31,6 +46,7 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=ov][data-v=search]'); await p.type('#q', 'groc'); await shot('search'); await tap('[data-a=close]');
   await tap('[data-a=ov][data-v=settings]'); await shot('settings');
   await tap('[data-a=sub][data-v=notify]'); await shot('notifications'); await tap('[data-a=sub][data-v=""]');
+  await tap('[data-a=sub][data-v=accounts]'); await expect('Cash in the safe'); await shot('settings-accounts'); await tap('[data-a=sub][data-v=""]');
   await tap('[data-a=sub][data-v=household]'); await tap('[data-a=invite]'); await shot('household'); await tap('[data-a=sub][data-v=""]');
   await tap('[data-a=sub][data-v=appearance]'); await tap('[data-a=accent][data-v="2"]'); await shot('appearance');
   // Wide screen.

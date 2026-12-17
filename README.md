@@ -4,7 +4,10 @@
 
 - **Home:** what's left this month, bills coming up, and the monthly statement check.
 - **Budget:** your own categories, each with a fixed amount, a percent of income, or a formula (`take * 10%`, `avg3 + 50`).
-- **Expenses:** log spending and income, plus recurring bills and paychecks (weekly to yearly).
+- **Accounts:** checking, savings, investments, cash. Each has a balance, the bank's website and phone, and expenses come out of one while income goes into one. Move money between them.
+- **Expenses:** log spending and income, plus recurring bills and paychecks (weekly to yearly). Paychecks and auto-pay bills log themselves on their dates.
+- **Bills you pay yourself:** earliest pay date, due date, late fee date and your own reminder, with a Pay button on Home.
+- **Save-up bills:** for bills every 3 or 6 months, set a little aside each month and pay from what's saved.
 - **Reports:** week, month, quarter and year.
 - **Project next month:** next month's income, bills and likely spending from the last 3 months.
 - **Can we afford it?** Pick an amount and a date. It shows (projected income minus projected spending) times months, plus what's saved, against the cost.

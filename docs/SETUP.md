@@ -101,6 +101,13 @@ The red number on the app icon is the count of unread ones. You'll need `push-ke
 3. Open it from the Home Screen, tap **Create account**, then fill in **Start our household** and tap **Start it**. It fills in starter categories you can rename.
 4. Gear > **Notifications** > **Turn on notifications**, and allow them.
 
+## 7b. Set up your money (5 minutes)
+
+1. **Accounts:** on Home, under Accounts, tap **Add**. Add each place money sits (Resource Bank checking, Resource Bank savings, Ally investments, cash in the safe) with what's in it today. Turn on **Spend from this by default** for checking and **Deposit here by default** for the account paychecks land in.
+2. **Paychecks:** Budget tab > Recurring income and bills > **Add** > Income. For example, TRC paycheck, $1,300, Weekly, first date this Friday, goes into Checking. It logs itself every Friday from then on.
+3. **Bills you pay yourself:** add the bill, pick **I pay it**, then fill in the earliest pay date, a reminder date and when late fees start.
+4. **Bills every 3 months** (like the Waterman city bill): How often **Every 3 months**, first date = the next due date, then turn on **Save up for it**.
+
 ## 8. Invite your spouse
 
 1. Gear > **Household and sharing** > **Make an invite code**, and text them the 8-character code. Codes work once and last 14 days.

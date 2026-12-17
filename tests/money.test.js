@@ -91,3 +91,70 @@ test('reports total the period', () => {
   assert.deepStrictEqual(r.bars.map((b) => b[1]), [0, 600, 1750]);
   assert.strictEqual(r.spent, 2350); assert.strictEqual(r.income, 2000);
 });
+
+test('every 3 and 6 months count from the first date', () => {
+  const city = { amt: -75, every: 'quarterly', day: 31, start: '2026-01-31' };
+  assert.deepStrictEqual(M.occurrences(city, d('2026-01-01'), d('2026-12-31')).map(M.ymd), ['2026-01-31', '2026-04-30', '2026-07-31', '2026-10-31']);
+  assert.deepStrictEqual(M.occurrences({ amt: -1, every: 'semiannual', day: 5, start: '2026-03-05' }, d('2026-01-01'), d('2027-12-31')).map(M.ymd), ['2026-03-05', '2026-09-05', '2027-03-05', '2027-09-05']);
+  assert.strictEqual(M.round2(M.monthlyAmount(city)), -25);
+});
+
+test('account balances follow entries and moves', () => {
+  const h = {
+    accounts: [{ id: 'chk', opening: 2000 }, { id: 'cash', opening: 100 }],
+    entries: [
+      { id: 1, date: '2026-03-06', cat: 'inc', amt: 1300, acct: 'chk' },
+      { id: 2, date: '2026-03-06', cat: 'eat', amt: -50, acct: 'chk' },
+      { id: 3, date: '2026-03-07', cat: 'xfer', amt: -200, acct: 'chk', to: 'cash' },
+      { id: 4, date: '2026-03-08', cat: 'eat', amt: -20, acct: 'cash' },
+      { id: 5, date: '2026-03-08', cat: 'eat', amt: -9 }
+    ]
+  };
+  assert.deepStrictEqual(M.balances(h), { chk: 3050, cash: 280 });
+  assert.strictEqual(M.openingFor(h, 'cash', 500), 320, 'typing a balance today back-solves the opening amount');
+  assert.deepStrictEqual(M.spentBy(h.entries, 2026, 2), { eat: 79 }, 'a move is not spending');
+});
+
+test('paychecks log themselves once, into their account', () => {
+  const h = { entries: [], recurring: [{ id: 'trc', name: 'TRC paycheck', amt: 1300, every: 'weekly', start: '2026-03-06', post_from: '2026-03-06', acct: 'chk' }] };
+  const first = M.autoPost(h, d('2026-03-14'));
+  assert.deepStrictEqual(first.map((e) => e.id), ['r:trc:2026-03-06', 'r:trc:2026-03-13']);
+  assert.strictEqual(first[0].acct, 'chk'); assert.strictEqual(first[0].cat, 'inc');
+  h.entries = first;
+  assert.strictEqual(M.autoPost(h, d('2026-03-14')).length, 0, 'never twice');
+  h.recurring[0].last_posted = '2026-03-13'; h.entries = [];
+  assert.strictEqual(M.autoPost(h, d('2026-03-14')).length, 0, 'a deleted one stays deleted');
+});
+
+test('bill window: earliest, reminder, due, late fees', () => {
+  const util = { id: 'u', name: 'Utility', amt: -180, every: 'monthly', day: 28, auto: false, post_from: '2026-01-01', open_before: 26, remind_before: 10, fee_after: 5 };
+  const h = { entries: [], recurring: [util], categories: [], plans: [], reconciliations: [] };
+  let b = M.nextDue(util, h.entries, d('2026-01-01'));
+  assert.strictEqual(M.ymd(b.due), '2026-01-28'); assert.strictEqual(M.ymd(b.open), '2026-01-02'); assert.strictEqual(M.ymd(b.remind), '2026-01-18'); assert.strictEqual(M.ymd(b.fee), '2026-02-02');
+  assert.strictEqual(b.status, 'upcoming');
+  assert.strictEqual(M.nextDue(util, [], d('2026-01-05')).status, 'open');
+  assert.strictEqual(M.nextDue(util, [], d('2026-01-30')).status, 'overdue');
+  assert.strictEqual(M.nextDue(util, [], d('2026-02-02')).status, 'late');
+  assert.strictEqual(M.billsToPay(h, d('2026-01-05')).length, 1);
+  const paid = [{ id: 'r:u:2026-01-28', date: '2026-01-20', amt: -176 }];
+  assert.strictEqual(M.ymd(M.nextDue(util, paid, d('2026-01-30')).due), '2026-02-28', 'paid moves to next month');
+  const n = (day) => M.notices(h, d(day), { bills: true }).map((x) => x.key);
+  assert.deepStrictEqual(n('2026-01-18'), ['remind:u:2026-01-28']);
+  assert.deepStrictEqual(n('2026-01-02'), ['open:u:2026-01-28']);
+  assert.deepStrictEqual(n('2026-01-27'), ['bill:u:2026-01-28']);
+  assert.deepStrictEqual(n('2026-02-01'), ['fee:u:2026-01-28']);
+});
+
+test('save-up bill: set aside monthly, pay from the fund, not the budget', () => {
+  const city = { id: 'w', name: 'Waterman city bill', amt: -80, every: 'quarterly', day: 31, start: '2026-01-31', save_up: true, set_aside: 25, fund_saved: 0, fund_as_of: '2026-01-31', cat: 'util' };
+  let f = M.fund(city, [], d('2026-04-15'));
+  assert.strictEqual(f.saved, 75, 'Feb, Mar and Apr set-asides');
+  assert.strictEqual(M.ymd(f.due), '2026-04-30'); assert.strictEqual(f.short, 5); assert.strictEqual(f.even, 27);
+  const paid = [{ id: 'r:w:2026-04-30', date: '2026-04-30', cat: 'util', amt: -82, fund: 'w' }];
+  f = M.fund(city, paid, d('2026-05-02'));
+  assert.strictEqual(f.saved, 18, '75 + May 25 - 82'); assert.strictEqual(f.suggest, 31, '(80 - 18) over Jun and Jul');
+  assert.deepStrictEqual(M.spentBy(paid, 2026, 3), {}, 'paid from savings, so not counted against April');
+  const h = { recurring: [city, { id: 'p', amt: 4000, every: 'monthly', day: 1 }], categories: [], entries: [] };
+  assert.strictEqual(M.project(h, d('2026-04-15'), 'avg3', 1).spend, 25, 'projection counts the set-aside, not the bill');
+  assert.strictEqual(M.context(h, null, d('2026-04-15')).bills, 25);
+});

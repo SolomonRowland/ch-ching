@@ -1,7 +1,8 @@
 // Ch-Ching notifications. Runs every hour from the schedule in supabase/push-schedule.sql.
 // For each person whose chosen hour it is (in their own time zone), it adds notices to their inbox
 // and pushes the new ones to their phones, with the unread count for the app icon badge.
-//   bills      a recurring bill lands tomorrow
+//   bills      a recurring bill lands tomorrow; for bills you pay yourself, also your reminder day, the day
+//              it can first be paid, and the day before late fees; a save-up bill that is short
 //   over       a category reaches 80%, or goes over
 //   reconcile  last month's statement check isn't done (the 1st, then every 3 days)
 //   plan       a "Can we afford it?" plan is short at the current rate (once a month)
@@ -9,8 +10,6 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
 const env = (k: string) => Deno.env.get(k) || '';
-const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const money = (n: number) => '$' + Math.round(Math.abs(n)).toLocaleString('en-US');
 
 function localNow(tz: string) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' })
@@ -18,35 +17,9 @@ function localNow(tz: string) {
   return { today: new Date(+parts.year, +parts.month - 1, +parts.day), hour: +parts.hour % 24 };
 }
 
-// Notices due for one household on one day. Pure, so it is easy to test.
+// Notices due for one household on one day. The rules live in js/money.js (Money.notices), shared with the app.
 export function noticesFor(h: any, today: Date, prefs: any) {
-  const out: { kind: string; title: string; body: string; key: string }[] = [];
-  const M = Money, mk = M.monthKey(today);
-  if (prefs.bills) {
-    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-    for (const r of h.recurring) {
-      if (r.amt >= 0 || r.active === false) continue;
-      if (M.occurrences(r, tomorrow, tomorrow).length) out.push({ kind: 'bill', title: `${r.name} is due tomorrow`, body: `${money(r.amt)} goes out ${tomorrow.toLocaleDateString('en-US', { weekday: 'long' })}.`, key: `bill:${r.id}:${M.ymd(tomorrow)}` });
-    }
-  }
-  if (prefs.over) {
-    for (const c of M.monthSummary(h, today).cats) {
-      if (c.cat.mode === 'save' || !c.cat.warn || !c.budget) continue;
-      if (c.over) out.push({ kind: 'over', title: `${c.cat.name} is over budget`, body: `${money(c.spent)} of ${money(c.budget)} this month.`, key: `over:${c.cat.id}:${mk}` });
-      else if (c.spent >= c.budget * 0.8) out.push({ kind: 'over', title: `${c.cat.name} is at ${Math.round(c.spent / c.budget * 100)}%`, body: `${money(c.budget - c.spent)} left for ${MONL[today.getMonth()]}.`, key: `over80:${c.cat.id}:${mk}` });
-    }
-  }
-  if (prefs.reconcile && (today.getDate() - 1) % 3 === 0 && today.getDate() <= 25) {
-    const last = new Date(today.getFullYear(), today.getMonth() - 1, 1), lk = M.monthKey(last);
-    if (!h.reconciliations.some((r: any) => r.month === lk && r.status === 'done')) out.push({ kind: 'reconcile', title: `${MONL[last.getMonth()]} statement check`, body: 'Import the statement so every entry is matched to the bank.', key: `reconcile:${lk}:${M.ymd(today)}` });
-  }
-  if (prefs.plans) {
-    for (const p of h.plans) {
-      const a = M.afford(h, p, today);
-      if (!a.ok && a.months > 0) out.push({ kind: 'plan', title: `${p.name} is ${money(a.short)} short`, body: `At this rate. Setting aside ${money(a.perMonth)} a month would cover it.`, key: `plan:${p.id}:${mk}` });
-    }
-  }
-  return out;
+  return Money.notices(h, today, prefs);
 }
 
 Deno.serve(async (req) => {
@@ -65,12 +38,12 @@ Deno.serve(async (req) => {
       const hid = m.household_id;
       if (!cache[hid]) {
         const q = (t: string) => db.from(t).select('*').eq('household_id', hid).then((r: any) => r.data || []);
-        const since = Money.ymd(new Date(today.getFullYear(), today.getMonth() - 4, 1));
+        const since = Money.ymd(new Date(today.getFullYear(), today.getMonth() - 13, 1));
         const [hh, categories, recurring, plans, reconciliations, entries] = await Promise.all([
           db.from('households').select('*').eq('id', hid).single().then((r: any) => r.data), q('categories'), q('recurring'), q('plans'), q('reconciliations'),
           db.from('entries').select('*').eq('household_id', hid).gte('date', since).then((r: any) => r.data || [])
         ]);
-        const num = (rows: any[]) => rows.map((o) => { for (const k of ['amt', 'amount', 'goal', 'saved', 'cost']) if (o[k] != null) o[k] = +o[k]; return o; });
+        const num = (rows: any[]) => rows.map((o) => { for (const k of ['amt', 'amount', 'goal', 'saved', 'cost', 'set_aside', 'fund_saved', 'open_before', 'remind_before', 'fee_after']) if (o[k] != null) o[k] = +o[k]; return o; });
         cache[hid] = { gross: +(hh?.gross || 0), categories: num(categories).sort((a: any, b: any) => a.sort - b.sort), recurring: num(recurring).filter((r: any) => r.active !== false), plans: num(plans), reconciliations, entries: num(entries) };
       }
       const due = noticesFor(cache[hid], today, p);
