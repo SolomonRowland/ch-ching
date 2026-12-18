@@ -9,6 +9,9 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   const p = await b.newPage({ viewport: { width: 390, height: 844 } });
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/fonts|favicon/.test(m.text())) errs.push(m.text()); });
+  // The walk-through runs in demo mode, even though the live config points at Supabase.
+  const demo = (pg) => pg.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "window.CHCHING_CLOUD = { url: '', key: '', push: '' };" }));
+  await demo(p);
   await p.goto(BASE); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('nav');
   let n = 0; const shot = async (name) => { await p.waitForTimeout(250); await p.screenshot({ path: `${__dirname}/shots/${String(++n).padStart(2, '0')}-${name}.png` }); };
   const tap = (sel) => p.click(sel);
@@ -59,7 +62,7 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await p.waitForSelector('.toast'); await expect('Up to date');
   await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=reset]'); await tap('[data-a=reset]'); await expect('Add your accounts');
   // Wide screen.
-  const w = await b.newPage({ viewport: { width: 1280, height: 800 } }); w.on('pageerror', (e) => errs.push(e.message));
+  const w = await b.newPage({ viewport: { width: 1280, height: 800 } }); w.on('pageerror', (e) => errs.push(e.message)); await demo(w);
   await w.goto(BASE); await w.waitForSelector('nav'); await w.screenshot({ path: `${__dirname}/shots/${String(++n).padStart(2, '0')}-desktop.png` });
   await b.close();
   if (errs.length) { console.error('Page errors:\n' + errs.join('\n')); process.exit(1); }

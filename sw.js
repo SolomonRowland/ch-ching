@@ -1,5 +1,5 @@
 // Ch-Ching offline cache and notifications. Bump VERSION whenever a file changes so phones pick up the update.
-var VERSION = 'chching-v1.2.1';
+var VERSION = 'chching-v1.2.2';
 var FILES = ['./', './index.html', './css/styles.css', './js/config.js', './js/money.js', './js/cloud.js', './js/app.js', './vendor/supabase.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/logo.svg'];
 self.addEventListener('install', function (e) {
@@ -7,7 +7,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return /^chching-v\d+$/.test(k) && k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return /^chching-v/.test(k) && k !== VERSION; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 // Network first so updates arrive; the cache is for when the phone is offline.
