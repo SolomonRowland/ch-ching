@@ -16,7 +16,25 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   let n = 0; const shot = async (name) => { await p.waitForTimeout(250); await p.screenshot({ path: `${__dirname}/shots/${String(++n).padStart(2, '0')}-${name}.png` }); };
   const tap = (sel) => p.click(sel);
   const expect = async (text) => { if (!(await p.content()).includes(text)) throw new Error('Expected to see: ' + text); };
-  await expect('Add your accounts'); await expect('Nothing logged yet'); await shot('blank-start');
+  // What iOS checks before blurring the top edge: the box 4px below the top middle, walking up to the first fixed or
+  // sticky box, must have a plain solid background colour that spans the screen.
+  const edge = async (where) => {
+    const e = await p.evaluate(() => {
+      let el = document.elementFromPoint(innerWidth / 2, 4);
+      while (el && el !== document.body && el !== document.documentElement) {
+        const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+        if (cs.backdropFilter && cs.backdropFilter !== 'none') return { glass: true };
+        if (cs.position === 'fixed' || cs.position === 'sticky') {
+          const solid = /^rgb\(/.test(cs.backgroundColor);
+          return { box: el.id || el.className || el.tagName, colour: solid && r.width >= innerWidth * 0.9 && r.top <= 0 ? cs.backgroundColor : null };
+        }
+        el = el.parentElement;
+      }
+      return {};
+    });
+    if (e.glass || !e.colour) throw new Error('Top edge would blur on iPhone at ' + where + ': ' + JSON.stringify(e));
+  };
+  await expect('Add your accounts'); await expect('Nothing logged yet'); await edge('blank home'); await shot('blank-start');
   await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=sampledata]'); await p.waitForSelector('nav');
   await shot('home'); await expect('left to spend this month'); await expect('statement check');
   await tap('[data-a=ov][data-v=proj]'); await expect('left over after everything'); await shot('projection');
@@ -41,6 +59,9 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=acct][data-v=cash]'); await expect('Balance today'); await shot('account'); await p.fill('#a-bal', '500'); await tap('[data-a=saveacct]'); await expect('$500.00');
   await tap('[data-a=move]'); await expect('Move it'); await p.fill('#d-amt', '60'); await tap('[data-a=dto][data-v=cash]'); await shot('move'); await tap('[data-a=saveentry]'); await expect('$560.00');
   await tap('[data-a=add]'); await p.fill('#d-amt', '50'); await p.fill('#d-name', 'Dinner'); await tap('[data-a=dacct][data-v=cash]'); await shot('expense-from-account'); await tap('[data-a=saveentry]'); await expect('$510.00');
+  for (const tb of ['home', 'budget', 'reports', 'expenses']) { await tap(`[data-a=tab][data-v=${tb}]`); await edge(tb); }
+  await tap('[data-a=add]'); await edge('add sheet'); await tap('[data-a=close]');
+  await tap('[data-a=ov][data-v=settings]'); await edge('settings'); await tap('[data-a=close]');
   await tap('[data-a=tab][data-v=expenses]'); { const ok = await p.evaluate(() => { const h = document.querySelector('.hs'); return h.getBoundingClientRect().height >= 38; }); if (!ok) throw new Error('Filter chips squashed'); }
   await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=sub][data-v=version]'); await expect('This phone has'); await tap('[data-a=checkupd]'); await p.waitForTimeout(400); await expect('You have the newest version'); await shot('app-version'); await tap('[data-a=close]');
   await tap('[data-a=tab][data-v=expenses]'); await shot('expenses');
