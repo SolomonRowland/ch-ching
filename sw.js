@@ -1,5 +1,5 @@
 // Ch-Ching offline cache and notifications. Bump VERSION whenever a file changes so phones pick up the update.
-var VERSION = 'chching-v1.1.1';
+var VERSION = 'chching-v1.2.0';
 var FILES = ['./', './index.html', './css/styles.css', './js/config.js', './js/money.js', './js/cloud.js', './js/app.js', './vendor/supabase.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/logo.svg'];
 self.addEventListener('install', function (e) {

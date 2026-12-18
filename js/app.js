@@ -1,8 +1,9 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.1.1';
+  var APP_VERSION = '1.2.0';
   var WHATS_NEW = [
+    ['1.2.0', ['Starts blank, ready for your own numbers', 'Pull down on any tab to check for an update and refresh']],
     ['1.1.1', ['Sharper top bar on iPhone']],
     ['1.1.0', ['Accounts: checking, savings, investments and cash, each with its own balance', 'Expenses come out of an account and income goes into one', 'Paychecks and auto-pay bills log themselves on their dates', 'Bills you pay yourself: earliest pay date, due date, late fee date and your own reminder', 'Save up for bills every 3 or 6 months: set a little aside each month', 'Move money between accounts']],
     ['1.0.0', ['Shared household budget with your own sign-ins', 'Category budgets with formulas', 'Statement import that matches what you logged', 'Next-month projection and "Can we afford it?" plans', 'Notifications with a number on the app icon']]
@@ -39,7 +40,7 @@
 
   // ---------- data ----------
   var DEMO = !Cloud.on;
-  var KEY = DEMO ? 'chching-demo-v2' : 'chching-cache-v1';
+  var KEY = DEMO ? 'chching-demo-v3' : 'chching-cache-v1';
   var H = null; // { household, members, accounts, categories, entries, recurring, rules, plans, reconciliations, notices }
   var UI = { acct: null, screen: 'loading', tab: 'home', ov: null, sub: null, period: 'month', bar: null, filter: 'all', q: '', draft: null, ce: null, imp: null, rec: null, plan: null, proj: 'avg3', toast: null, auth: { mode: 'signin', msg: '', busy: false }, pushState: null, prefs: null, invite: null, latest: null };
   var LOOK = { accent: 0, plain: false };
@@ -221,7 +222,7 @@
       '<div class="card">' + (up.length ? up.map(function (x) { return '<button class="row" data-a="rec" data-v="' + esc(x.r.id) + '"><div class="ico' + (x.r.amt > 0 ? ' inc' : '') + '">' + ic('repeat') + '</div><div class="t"><b>' + esc(x.r.name) + '</b><span>' + x.d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) + '</span></div><div class="amt ' + (x.r.amt > 0 ? 'pos' : '') + '">' + sgn(x.r.amt, false) + '</div></button>'; }).join('') : '<p class="empty">Add your paychecks and bills on the Budget tab.</p>') + '</div>' +
       '<div class="sec"><h2>Recent</h2><button class="link" data-a="tab" data-v="expenses">See all</button></div>' +
       '<div class="card">' + (recent.length ? recent.map(function (x) { return txRow(x); }).join('') : '<p class="empty">Nothing logged yet.</p>') + '</div>' +
-      (DEMO ? '<p class="note">Demo with sample numbers. Changes stay on this device until an account is set up.</p>' : '');
+      (DEMO ? '<p class="note">Trial mode. What you add stays on this phone until accounts are switched on.</p>' : '');
   }
   function budget() {
     var t = today(), s = M$.monthSummary(hh(), t), saves = H.recurring.filter(function (r) { return M$.savesUp(r) && r.active !== false; });
@@ -322,7 +323,7 @@
       (unread() ? '<button class="card row hl" data-a="sub" data-v="notify"><span class="cnt static">' + unread() + '</span><div class="t"><b>' + unread() + ' new notification' + (unread() > 1 ? 's' : '') + '</b><span>' + esc(H.notices.find(function (n) { return !n.read_at; }).title) + '</span></div>' + ic('chev', 'color:var(--mu)') + '</button>' : '') +
       SETTINGS.map(function (s) { return '<div class="sec"><h2>' + s[0] + '</h2></div><div class="card">' + s[1].map(function (r) { return '<button class="row" data-a="sub" data-v="' + r[0] + '"><div class="ico">' + ic(r[2]) + '</div><div class="t"><b>' + r[1] + '</b><span>' + esc(subText(r[0])) + '</span></div>' + ic('chev', 'color:var(--mu);width:18px;height:18px') + '</button>'; }).join('') + '</div>'; }).join('') +
       '<button class="btn d" style="margin-top:10px" data-a="signout">' + ic('out') + 'Sign out</button>' +
-      (DEMO ? '<button class="link" style="align-self:center" data-a="reset">Reset demo data</button>' : '') +
+      (DEMO ? '<div class="grid2"><button class="btn s" data-a="sampledata">Load sample numbers</button><button class="btn s" data-a="reset">Start blank</button></div>' : '') +
       '<p class="note">Ch-Ching ' + APP_VERSION + (DEMO ? ' · demo mode' : ' · signed in as ' + esc(me())) + '</p>');
   }
   function toggleRow(a, v, title, sub, on) { return '<button class="row" data-a="' + a + '" data-v="' + v + '"><div class="t"><b>' + title + '</b><span>' + sub + '</span></div><span class="tog' + (on ? ' on' : '') + '" role="switch" aria-checked="' + !!on + '"></span></button>'; }
@@ -700,7 +701,8 @@
     },
     clearnotes: function () { H.notices = []; store(); render(); if (!DEMO) Cloud.sb.from('notifications').delete().eq('user_id', Cloud.user.id).then(function () {}); },
     signout: function () { if (DEMO) { toast('Sign out works once accounts are set up'); return; } Cloud.signOut().then(function () { H = null; try { localStorage.removeItem(KEY); } catch (e) { /* blocked */ } set({ screen: 'login', ov: null, sub: null }); }); },
-    reset: function () { H = seed(); store(); demoNotices(); set({ ov: null, sub: null }); toast('Demo data restored'); },
+    reset: function () { if (!UI.confirmReset) { set({ confirmReset: true }); toast('Tap Start blank again to clear everything on this phone'); return; } UI.confirmReset = false; H = fresh(); store(); demoNotices(); set({ ov: null, sub: null, tab: 'home' }); toast('Cleared. Starting blank.'); },
+    sampledata: function () { H = seed(); store(); demoNotices(); set({ ov: null, sub: null, tab: 'home' }); toast('Sample numbers loaded'); },
     authmode: function (v) { UI.auth = { mode: v, msg: '' }; render(); },
     magic: function () { var em = val('au-email'); if (!em) { toast('Type your email first'); return; } Cloud.magic(em).then(function () { UI.auth.msg = 'Check your email for a sign-in link.'; UI.auth.err = false; render(); }, function (e) { UI.auth.msg = e.message; UI.auth.err = true; render(); }); },
     invite: function () { if (DEMO) { UI.invite = 'DEMO1234'; render(); return; } Cloud.invite().then(function (c) { UI.invite = c; render(); }, function (e) { toast(e.message); }); },
@@ -711,7 +713,7 @@
     newpw: function () { var p = val('sec-pw') || ''; if (p.length < 8) { toast('Use at least 8 characters'); return; } Cloud.newPassword(p).then(function () { toast('Password changed'); }, function (e) { toast(e.message); }); },
     delacct: function () { if (!UI.confirmDel) { set({ confirmDel: true }); return; } Cloud.deleteAccount().then(function () { location.reload(); }, function (e) { toast(e.message); }); },
     delrule: function (v) { drop('rules', v); render(); },
-    update: function () { location.reload(); },
+    update: function () { updateNow(); },
     print: function () { try { window.print(); } catch (e) { toast('Use your browser\u2019s Share or Print to save a PDF'); } },
     sample: function () { importRows(M$.parseCSV(sampleCSV()), 'Checking sample.csv'); },
     remember: function (v) { var r = UI.imp.rows[+v]; r.remember = !r.remember; render(); },
@@ -785,15 +787,48 @@
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && UI.ov) { UI.draft = null; A.close(); } });
 
+  // ---------- pull down to refresh ----------
+  // Pull down from the top of any tab: checks for a new version (and reloads into it), then refreshes the numbers.
+  (function () {
+    var y0 = null, d = 0, busy = false, T = 70;
+    var ptr = function () { var p = $('#ptr'); if (!p) { p = document.createElement('div'); p.id = 'ptr'; p.innerHTML = ic('down') + '<span></span>'; document.body.appendChild(p); } return p; };
+    function show(dist, text) { var p = ptr(), h = $('header'); p.style.top = ((h ? h.getBoundingClientRect().bottom : 0) + 6) + 'px'; p.style.opacity = Math.min(1, dist / T); p.style.transform = 'translateX(-50%) translateY(' + Math.min(dist, T + 20) * 0.5 + 'px)'; p.classList.toggle('ready', dist >= T); p.querySelector('span').textContent = text; }
+    function hide() { var p = $('#ptr'); if (p) { p.style.opacity = 0; p.classList.remove('spin', 'ready'); } var m = $('main'); if (m) { m.style.transition = ''; m.style.transform = ''; } }
+    document.addEventListener('touchstart', function (e) { var m = $('main'); y0 = !busy && !UI.ov && UI.screen === 'app' && m && m.contains(e.target) && m.scrollTop <= 0 ? e.touches[0].clientY : null; d = 0; }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      if (y0 == null) return; d = e.touches[0].clientY - y0; var m = $('main');
+      if (d <= 0 || m.scrollTop > 0) { d = 0; hide(); return; }
+      m.style.transition = 'none'; m.style.transform = 'translateY(' + Math.min(d, T + 20) * 0.4 + 'px)'; show(d, d >= T ? 'Let go to refresh' : 'Pull to refresh');
+    }, { passive: true });
+    document.addEventListener('touchend', function () { if (y0 == null) return; y0 = null; if (d >= T) refresh(); else hide(); d = 0; });
+    function refresh() {
+      busy = true; show(T, 'Checking for updates…'); ptr().classList.add('spin'); var m = $('main'); if (m) m.style.transition = ''; if (m) m.style.transform = 'translateY(' + T * 0.4 + 'px)';
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+        if (newer(v.version)) { show(T, 'Updating to ' + v.version + '…'); return updateNow(); }
+        return (DEMO ? Promise.resolve() : loadCloud()).then(function () { runAuto(); if (DEMO) demoNotices(); busy = false; hide(); render(); toast('Up to date · version ' + APP_VERSION); });
+      }).catch(function () { busy = false; hide(); toast('Offline. Showing what was saved on this phone.'); });
+    }
+    A.pullrefresh = refresh;
+  })();
+  function newer(v) { var a = String(v).split('.').map(Number), b = APP_VERSION.split('.').map(Number); return a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2]))); }
+  // Drop the cached copy so the reload gets the new version, not the old one.
+  function updateNow() {
+    var clear = window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
+    var sw = navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}) : Promise.resolve();
+    return Promise.all([clear, sw]).then(function () { location.reload(); }, function () { location.reload(); });
+  }
+
   // ---------- start ----------
   // A brand-new household gets a few common categories so the Budget tab isn't empty.
+  var STARTER = [['Housing', 1500], ['Groceries', 700], ['Gas & auto', 300], ['Utilities', 300], ['Eating out', 200], ['Fun money', 150]];
+  var starterCats = function () { return STARTER.map(function (c, i) { return { id: 'c' + i, name: c[0], mode: 'fixed', amount: c[1], goal: 0, saved: 0, f: [], roll: false, warn: true, sort: i }; }); };
   function starterData() {
     H = blank();
-    [['Housing', 1500], ['Groceries', 700], ['Gas & auto', 300], ['Utilities', 300], ['Eating out', 200], ['Fun money', 150]].forEach(function (c, i) {
-      Cloud.put('categories', { id: 'c' + i, name: c[0], mode: 'fixed', amount: c[1], goal: 0, saved: 0, f: [], roll: false, warn: true, sort: i });
-    });
+    starterCats().forEach(function (c) { Cloud.put('categories', c); });
     return Cloud.flush();
   }
+  // A clean start on this phone: starter categories you can rename, and nothing else.
+  function fresh() { var h = blank(); h.household.name = 'Rowland household'; h.members = [{ user_id: 'me', name: 'Solomon', role: 'owner' }]; h.categories = starterCats(); return h; }
   function loadCloud() {
     return Cloud.loadAll().then(function (d) {
       H = { household: d.household, members: d.members, accounts: d.accounts, categories: d.categories, entries: d.entries, recurring: d.recurring, rules: d.rules, plans: d.plans, reconciliations: d.reconciliations, notices: d.notices };
@@ -803,7 +838,7 @@
   function start() {
     if (DEMO) {
       try { H = JSON.parse(localStorage.getItem(KEY)); } catch (e) { H = null; }
-      if (!H || !H.categories) { H = seed(); store(); }
+      if (!H || !H.categories) { H = fresh(); store(); }
       runAuto(); demoNotices(); UI.screen = 'app'; render(); return;
     }
     if (!Cloud.user) { UI.screen = 'login'; render(); return; }
