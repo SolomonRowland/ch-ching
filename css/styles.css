@@ -18,6 +18,8 @@ header{position:relative;flex:none;z-index:3;display:flex;align-items:center;gap
 .dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--ac);border:2px solid #fff}
 main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
 .mi,.pbi{display:flex;flex-direction:column;gap:14px}
+/* Nothing in a page may squash: this is what cut the filter chips in half. */
+.mi>*,.pbi>*{flex-shrink:0}
 .mi{padding:16px 16px 28px}
 /* Always a hair taller than the screen on phones, so the top and bottom bounce even on a short page. */
 @media (pointer:coarse){.mi{min-height:calc(100% + 1px)}.ov:not(.sheet) .pbi{min-height:calc(100% + 1px)}}

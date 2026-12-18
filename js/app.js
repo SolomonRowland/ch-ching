@@ -3,7 +3,7 @@
   'use strict';
   var APP_VERSION = '1.2.1';
   var WHATS_NEW = [
-    ['1.2.1', ['Top bar and tabs stay still and solid. Only the middle scrolls, with a bounce at the top and bottom', 'Every form has a close X at the top right and Save at the bottom', 'Headings capitalized and spacing evened out on every page', 'Fixed filter chips getting cut off and the import Done button']],
+    ['1.2.1', ['Top bar and tabs stay still and solid. Only the middle scrolls, with a bounce at the top and bottom', 'Every form has a close X at the top right and Save at the bottom', 'Headings capitalized and spacing evened out on every page', 'Fixed filter chips getting cut off and the import Done button', 'New Settings > App Version page: check for updates and update with one tap']],
     ['1.2.0', ['Starts blank, ready for your own numbers', 'Pull down on any tab to check for an update and refresh']],
     ['1.1.1', ['Sharper top bar on iPhone']],
     ['1.1.0', ['Accounts: checking, savings, investments and cash, each with its own balance', 'Expenses come out of an account and income goes into one', 'Paychecks and auto-pay bills log themselves on their dates', 'Bills you pay yourself: earliest pay date, due date, late fee date and your own reminder', 'Save up for bills every 3 or 6 months: set a little aside each month', 'Move money between accounts']],
@@ -315,13 +315,13 @@
     ['Account', [['profile', 'Profile', 'user'], ['household', 'Household And Sharing', 'users'], ['security', 'Sign-In And Security', 'lock']]],
     ['Budget Setup', [['accounts', 'Accounts', 'bank'], ['cats', 'Categories And Formulas', 'tag'], ['recurring', 'Recurring Income And Bills', 'repeat'], ['rules', 'Statement Import Rules', 'up'], ['income', 'Income For Formulas', 'income'], ['bank', 'Bank Connection', 'bank']]],
     ['Preferences', [['notify', 'Notifications', 'bell'], ['appearance', 'Appearance', 'brush']]],
-    ['Support', [['help', 'Help Center', 'help'], ['new', 'What\u2019s New', 'star']]]
+    ['Support', [['version', 'App Version', 'down'], ['help', 'Help Center', 'help'], ['new', 'What\u2019s New', 'star']]]
   ];
   function subText(id) {
     return {
       profile: me() + (DEMO ? '' : ' · ' + (Cloud.user ? Cloud.user.email : '')), household: H.members.length + (H.members.length === 1 ? ' member' : ' members') + ' · invite your spouse', security: 'Password, delete account',
       accounts: (H.accounts || []).length + ' accounts', cats: H.categories.length + ' categories', recurring: H.recurring.length + ' active', rules: H.rules.length + ' rules', income: whole(M$.expectedIncome(H.recurring)) + ' take-home a month', bank: 'Statement import for now',
-      notify: unread() ? unread() + ' new' : 'Bills, budgets, monthly check', appearance: ACCENTS[LOOK.accent][0] + (LOOK.plain ? ', plain white' : ', marble'), help: 'How-to guides', new: 'Version ' + APP_VERSION
+      notify: unread() ? unread() + ' new' : 'Bills, budgets, monthly check', appearance: ACCENTS[LOOK.accent][0] + (LOOK.plain ? ', plain white' : ', marble'), help: 'How-to guides', new: 'Version ' + APP_VERSION, version: UI.latest ? 'Version ' + UI.latest + ' is ready' : 'Version ' + APP_VERSION + ' · check for updates'
     }[id] || '';
   }
   function ovSettings() {
@@ -349,6 +349,11 @@
     else if (id === 'rules') body = '<p class="mu" style="margin:0">When a statement line contains these words, it files into the category by itself. Add one from any imported line with "Remember this".</p><div class="card">' + (H.rules.length ? H.rules.map(function (r) { return '<div class="row"><div class="t"><b>' + esc(r.match) + '</b><span>' + esc(catName(r.cat)) + '</span></div><button class="chip" data-a="delrule" data-v="' + esc(r.id) + '">Remove</button></div>'; }).join('') : '<p class="empty">No rules yet.</p>') + '</div>';
     else if (id === 'income') body = '<div class="card pad stack"><div class="spread" style="margin:0"><span>Take-home pay (from recurring income)</span><b>' + whole(M$.expectedIncome(H.recurring)) + '</b></div><div class="spread" style="margin:0"><span>Bills total (from recurring bills)</span><b>' + whole(M$.billsTotal(H.recurring)) + '</b></div><label class="fld"><span class="lab">Gross income a month, before taxes</span><input id="gross" inputmode="decimal" value="' + esc(H.household.gross || '') + '"></label><button class="btn p" data-a="savegross">Save</button></div><p class="note" style="text-align:left">Formulas use these values. Take-home pay and bills update when you change recurring items.</p>';
     else if (id === 'bank') body = '<div class="card pad stack"><p style="margin:0">Each month, download your transactions from Resource Bank online banking as a CSV file and import them. Ch-Ching matches every line to what you logged and adds the rest.</p><p class="mu" style="margin:0">Linking the bank directly is planned for later, once we confirm a read-only service covers Resource Bank.</p><button class="btn s" data-a="ov" data-v="import">' + ic('up') + 'Import a statement</button></div>';
+    else if (id === 'version') body = '<div class="card pad stack" style="align-items:center;text-align:center"><span class="lab">This phone has</span><div class="big" style="font-size:40px">' + APP_VERSION + '</div>' +
+      (UI.latest ? '<p class="msg" style="margin:0">Version ' + esc(UI.latest) + ' is ready.</p><button class="btn p" data-a="update">' + ic('down') + 'Update to ' + esc(UI.latest) + '</button>' :
+        '<p class="mu" style="margin:0">' + (UI.checked ? 'You have the newest version. Checked ' + esc(UI.checked) + '.' : 'Tap below to see if there is a newer one.') + '</p><button class="btn s" data-a="checkupd"' + (UI.checking ? ' disabled' : '') + '>' + (UI.checking ? 'Checking…' : 'Check for updates') + '</button>') +
+      '</div><div class="card"><button class="row" data-a="update"><div class="ico">' + ic('repeat') + '</div><div class="t"><b>Reload the app</b><span>Clears the saved copy and loads the newest files. Your numbers stay.</span></div>' + ic('chev', 'color:var(--mu)') + '</button><button class="row" data-a="sub" data-v="new"><div class="ico">' + ic('star') + '</div><div class="t"><b>What\u2019s New</b><span>What changed in each version</span></div>' + ic('chev', 'color:var(--mu)') + '</button></div>' +
+      '<p class="note" style="margin:0">You can also pull down on any tab to check.</p>';
     else if (id === 'notify') body = notifyPage();
     else if (id === 'help') body = '<div class="card">' + HELP.map(function (h, i) { return '<details class="row col"><summary><b>' + h[0] + '</b></summary><p class="mu" style="margin:8px 0 0">' + h[1] + '</p></details>'; }).join('') + '</div>';
     else if (id === 'new') body = WHATS_NEW.map(function (w) { return '<div class="card pad"><b>Version ' + w[0] + '</b><ul class="mu" style="margin:8px 0 0;padding-left:20px">' + w[1].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>'; }).join('');
@@ -722,7 +727,14 @@
     newpw: function () { var p = val('sec-pw') || ''; if (p.length < 8) { toast('Use at least 8 characters'); return; } Cloud.newPassword(p).then(function () { toast('Password changed'); }, function (e) { toast(e.message); }); },
     delacct: function () { if (!UI.confirmDel) { set({ confirmDel: true }); return; } Cloud.deleteAccount().then(function () { location.reload(); }, function (e) { toast(e.message); }); },
     delrule: function (v) { drop('rules', v); render(); },
-    update: function () { updateNow(); },
+    update: function () { toast('Updating…'); updateNow(); },
+    checkupd: function () {
+      set({ checking: true });
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+        UI.latest = newer(v.version) ? v.version : null; UI.checked = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); set({ checking: false });
+        if (!UI.latest) toast('Up to date · version ' + APP_VERSION);
+      }).catch(function () { set({ checking: false }); toast('Offline. Try again when you have signal.'); });
+    },
     print: function () { try { window.print(); } catch (e) { toast('Use your browser\u2019s Share or Print to save a PDF'); } },
     sample: function () { importRows(M$.parseCSV(sampleCSV()), 'Checking sample.csv'); },
     remember: function (v) { var r = UI.imp.rows[+v]; r.remember = !r.remember; render(); },

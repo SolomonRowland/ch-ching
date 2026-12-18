@@ -38,6 +38,8 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=acct][data-v=cash]'); await expect('Balance today'); await shot('account'); await p.fill('#a-bal', '500'); await tap('[data-a=saveacct]'); await expect('$500.00');
   await tap('[data-a=move]'); await expect('Move it'); await p.fill('#d-amt', '60'); await tap('[data-a=dto][data-v=cash]'); await shot('move'); await tap('[data-a=saveentry]'); await expect('$560.00');
   await tap('[data-a=add]'); await p.fill('#d-amt', '50'); await p.fill('#d-name', 'Dinner'); await tap('[data-a=dacct][data-v=cash]'); await shot('expense-from-account'); await tap('[data-a=saveentry]'); await expect('$510.00');
+  await tap('[data-a=tab][data-v=expenses]'); { const ok = await p.evaluate(() => { const h = document.querySelector('.hs'); return h.getBoundingClientRect().height >= 38; }); if (!ok) throw new Error('Filter chips squashed'); }
+  await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=sub][data-v=version]'); await expect('This phone has'); await tap('[data-a=checkupd]'); await p.waitForTimeout(400); await expect('You have the newest version'); await shot('app-version'); await tap('[data-a=close]');
   await tap('[data-a=tab][data-v=expenses]'); await shot('expenses');
   await tap('[data-a=ov][data-v=import]'); await tap('[data-a=sample]'); await expect('Match your entries'); await shot('import-review');
   await p.selectOption('select[data-c=impcat]', 'fun'); await tap('[data-a=remember]'); await tap('[data-a=impgo]'); await expect('reconciled'); await shot('import-done'); await tap('[data-a=impdone]');
