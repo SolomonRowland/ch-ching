@@ -1,8 +1,9 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.2.1';
   var WHATS_NEW = [
+    ['1.2.1', ['Top bar and tabs stay still and solid. Only the middle scrolls, with a bounce at the top and bottom', 'Every form has a close X at the top right and Save at the bottom', 'Headings capitalized and spacing evened out on every page', 'Fixed filter chips getting cut off and the import Done button']],
     ['1.2.0', ['Starts blank, ready for your own numbers', 'Pull down on any tab to check for an update and refresh']],
     ['1.1.1', ['Sharper top bar on iPhone']],
     ['1.1.0', ['Accounts: checking, savings, investments and cash, each with its own balance', 'Expenses come out of an account and income goes into one', 'Paychecks and auto-pay bills log themselves on their dates', 'Bills you pay yourself: earliest pay date, due date, late fee date and your own reminder', 'Save up for bills every 3 or 6 months: set a little aside each month', 'Move money between accounts']],
@@ -234,7 +235,7 @@
           '<div class="track"><div class="fill' + (x.over ? ' over' : '') + '" style="width:' + x.pct + '%"></div></div><div class="spread sm"><span>' + (c.mode === 'formula' ? '<i class="fx">fx</i> ' : '') + esc(M$.ruleText(c)) + '</span><span class="nw">' + whole(x.spent) + ' of ' + whole(x.budget) + '</span></div></button>';
       }).join('') : '<p class="empty">No categories yet. Add your first one.</p>') + '</div>' +
       (s.uncategorized ? '<button class="card row" data-a="filter-review"><div class="ico warn">' + ic('tag') + '</div><div class="t"><b>' + whole(s.uncategorized) + ' needs a category</b><span>Tap to sort it</span></div>' + ic('chev', 'color:var(--mu)') + '</button>' : '') +
-      (saves.length ? '<div class="sec"><h2>Saving up for bills · ' + whole(s.setAside) + '/mo</h2></div><div class="card">' + saves.map(function (r) {
+      (saves.length ? '<div class="sec"><h2>Saving up for bills <span class="nt">· ' + whole(s.setAside) + ' a month</span></h2></div><div class="card">' + saves.map(function (r) {
         var f = M$.fund(r, H.entries, t), pct = f.expect ? Math.min(100, Math.max(0, f.saved) / f.expect * 100) : 0;
         return '<button class="row col" data-a="rec" data-v="' + esc(r.id) + '"><div class="spread" style="margin:0"><b>' + esc(r.name) + '</b><span class="mu" style="font-weight:600;font-size:14px">' + whole(f.saved) + ' of ~' + whole(f.expect) + '</span></div><div class="track"><div class="fill" style="width:' + pct + '%"></div></div>' +
           '<div class="spread sm"><span>Setting aside ' + whole(+r.set_aside || 0) + '/mo · ' + M$.EVERY[r.every].toLowerCase() + '</span><span class="nw">' + (f.due ? 'due ' + dshort(f.due) : '') + '</span></div>' +
@@ -291,23 +292,30 @@
   }
 
   // ---------- overlays ----------
-  function panel(inner, sheet) { return '<div class="ov' + (sheet ? ' sheet' : '') + '"' + (sheet ? ' data-a="close-bg"' : '') + '><div class="panel" role="dialog" aria-modal="true">' + (sheet ? '<div class="grab"></div>' : '') + inner + '</div></div>'; }
-  function titleBar(t, back) { return back ? '<div class="ph"><button class="back" data-a="' + back[0] + '" data-v="' + (back[2] || '') + '">' + ic('left') + back[1] + '</button></div><h1 class="pt">' + t + '</h1>' : '<div class="ph"><h1>' + t + '</h1><button class="rb" data-a="close" aria-label="Close">' + ic('x') + '</button></div>'; }
+  // Every overlay: a still header (title, X at top right), a body that scrolls and bounces, and a still footer for Save.
+  function panel(o) {
+    var head = '<div class="ph">' + (o.sheet ? '<div class="grab"></div>' : '') + '<div class="phr">' +
+      (o.back ? '<button class="rb" data-a="' + o.back[0] + '" data-v="' + (o.back[1] || '') + '" aria-label="Back">' + ic('left') + '</button>' : '') +
+      '<h1>' + o.title + '</h1><button class="rb" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' + (o.top || '') + '</div>';
+    return '<div class="ov' + (o.sheet ? ' sheet' : '') + '"' + (o.sheet ? ' data-a="close-bg"' : '') + '><div class="panel" role="dialog" aria-modal="true">' + head +
+      '<div class="pb"><div class="pbi">' + o.body + '</div></div>' + (o.foot ? '<div class="pf">' + o.foot + '</div>' : '') + '</div></div>';
+  }
+  function saveBar(save, del) { return (del || '') + save; }
   function ovSearch() {
     var q = UI.q.trim().toLowerCase(), t = today();
     var cats = q ? H.categories.filter(function (c) { return c.name.toLowerCase().indexOf(q) >= 0; }) : [];
     var tx = q ? H.entries.filter(function (e) { return (e.name + ' ' + catName(e.cat) + ' ' + e.who + ' ' + e.note + ' ' + Math.abs(e.amt).toFixed(2)).toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 60) : [];
     var s = M$.monthSummary(hh(), t);
-    return panel('<div class="row" style="padding:0;border:0;gap:8px"><label class="fld" style="flex:1;position:relative"><span class="sicon">' + ic('search') + '</span><input id="q" style="padding-left:46px" placeholder="Search entries, categories, people" aria-label="Search" value="' + esc(UI.q) + '"></label><button class="link" data-a="close" style="padding:0 6px">Cancel</button></div>' +
+    return panel({ title: 'Search', top: '<label class="fld" style="position:relative"><span class="sicon">' + ic('search') + '</span><input id="q" type="search" enterkeyhint="search" style="padding-left:46px" placeholder="Search entries, categories, people" aria-label="Search" value="' + esc(UI.q) + '"></label>', body:
       '<div class="chips">' + sortedCats().slice(1, 4).map(function (c) { return c.name; }).concat(['Paycheck']).map(function (x) { return '<button class="chip" data-a="qs" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div><div id="sr">' +
       (q ? (cats.length + tx.length ? (cats.length ? '<div class="sec"><h2>Categories</h2></div><div class="card" style="margin-top:10px">' + cats.map(function (c) { var x = s.cats.find(function (y) { return y.cat.id === c.id; }); return '<button class="row" data-a="cat" data-v="' + esc(c.id) + '"><div class="ico">' + ic('tag') + '</div><div class="t"><b>' + esc(c.name) + '</b><span>' + whole(x.spent) + ' of ' + whole(x.budget) + ' this month</span></div></button>'; }).join('') + '</div>' : '') +
-        (tx.length ? '<div class="sec" style="margin-top:14px"><h2>Entries · ' + tx.length + '</h2></div><div class="card" style="margin-top:10px">' + tx.map(function (x) { return txRow(x); }).join('') + '</div>' : '') : '<p class="note" style="margin-top:30px">No matches.</p>') : '<p class="note" style="margin-top:30px">Try a store, a category, an amount or a name.</p>') + '</div>');
+        (tx.length ? '<div class="sec" style="margin-top:14px"><h2>Entries · ' + tx.length + '</h2></div><div class="card" style="margin-top:10px">' + tx.map(function (x) { return txRow(x); }).join('') + '</div>' : '') : '<p class="note" style="margin-top:30px">No matches.</p>') : '<p class="note" style="margin-top:30px">Try a store, a category, an amount or a name.</p>') + '</div>' });
   }
   var SETTINGS = [
-    ['Account', [['profile', 'Profile', 'user'], ['household', 'Household and sharing', 'users'], ['security', 'Sign-in and security', 'lock']]],
-    ['Budget setup', [['accounts', 'Accounts', 'bank'], ['cats', 'Categories and formulas', 'tag'], ['recurring', 'Recurring income and bills', 'repeat'], ['rules', 'Statement import rules', 'up'], ['income', 'Income for formulas', 'income'], ['bank', 'Bank connection', 'bank']]],
+    ['Account', [['profile', 'Profile', 'user'], ['household', 'Household And Sharing', 'users'], ['security', 'Sign-In And Security', 'lock']]],
+    ['Budget Setup', [['accounts', 'Accounts', 'bank'], ['cats', 'Categories And Formulas', 'tag'], ['recurring', 'Recurring Income And Bills', 'repeat'], ['rules', 'Statement Import Rules', 'up'], ['income', 'Income For Formulas', 'income'], ['bank', 'Bank Connection', 'bank']]],
     ['Preferences', [['notify', 'Notifications', 'bell'], ['appearance', 'Appearance', 'brush']]],
-    ['Support', [['help', 'Help Center', 'help'], ['new', 'What\u2019s new', 'star']]]
+    ['Support', [['help', 'Help Center', 'help'], ['new', 'What\u2019s New', 'star']]]
   ];
   function subText(id) {
     return {
@@ -318,13 +326,13 @@
   }
   function ovSettings() {
     if (UI.sub) return panel(subPage(UI.sub));
-    return panel(titleBar('Settings') +
+    return panel({ title: 'Settings', body:
       (UI.latest ? '<button class="card row hl" data-a="update"><span class="pip"></span><div class="t"><b>Update ready</b><span>Version ' + esc(UI.latest) + ' is here. Tap to update.</span></div>' + ic('chev', 'color:var(--mu)') + '</button>' : '') +
       (unread() ? '<button class="card row hl" data-a="sub" data-v="notify"><span class="cnt static">' + unread() + '</span><div class="t"><b>' + unread() + ' new notification' + (unread() > 1 ? 's' : '') + '</b><span>' + esc(H.notices.find(function (n) { return !n.read_at; }).title) + '</span></div>' + ic('chev', 'color:var(--mu)') + '</button>' : '') +
       SETTINGS.map(function (s) { return '<div class="sec"><h2>' + s[0] + '</h2></div><div class="card">' + s[1].map(function (r) { return '<button class="row" data-a="sub" data-v="' + r[0] + '"><div class="ico">' + ic(r[2]) + '</div><div class="t"><b>' + r[1] + '</b><span>' + esc(subText(r[0])) + '</span></div>' + ic('chev', 'color:var(--mu);width:18px;height:18px') + '</button>'; }).join('') + '</div>'; }).join('') +
       '<button class="btn d" style="margin-top:10px" data-a="signout">' + ic('out') + 'Sign out</button>' +
       (DEMO ? '<div class="grid2"><button class="btn s" data-a="sampledata">Load sample numbers</button><button class="btn s" data-a="reset">Start blank</button></div>' : '') +
-      '<p class="note">Ch-Ching ' + APP_VERSION + (DEMO ? ' · demo mode' : ' · signed in as ' + esc(me())) + '</p>');
+      '<p class="note">Ch-Ching ' + APP_VERSION + (DEMO ? ' · demo mode' : ' · signed in as ' + esc(me())) + '</p>' });
   }
   function toggleRow(a, v, title, sub, on) { return '<button class="row" data-a="' + a + '" data-v="' + v + '"><div class="t"><b>' + title + '</b><span>' + sub + '</span></div><span class="tog' + (on ? ' on' : '') + '" role="switch" aria-checked="' + !!on + '"></span></button>'; }
   function subPage(id) {
@@ -337,14 +345,14 @@
     else if (id === 'security') body = DEMO ? '<div class="card pad"><p class="mu" style="margin:0">Password and account options come with your account.</p></div>' : '<div class="card pad stack"><label class="fld"><span class="lab">New password</span><input id="sec-pw" type="password" minlength="8" autocomplete="new-password"></label><button class="btn p" data-a="newpw">Change password</button></div><div class="card pad stack"><h2>Delete my account</h2><p class="mu" style="margin:0">Removes your sign-in. The household and its data stay for your spouse.</p><button class="btn d" data-a="delacct">' + (UI.confirmDel ? 'Tap again to delete for good' : 'Delete my account') + '</button></div>';
     else if (id === 'accounts') { var bl = M$.balances(hh()); body = '<p class="mu" style="margin:0">Where your money sits. Expenses come out of one and income goes into one, so each balance stays current.</p><div class="card">' + (accts().length ? accts().map(function (a) { return acctRow(a, bl[a.id] || 0); }).join('') : '<p class="empty">No accounts yet.</p>') + '</div><button class="btn p" data-a="acct" data-v="">' + ic('plus') + 'Add an account</button>'; }
     else if (id === 'cats') body = '<div class="card">' + sortedCats().map(function (c) { return '<button class="row" data-a="cat" data-v="' + esc(c.id) + '"><div class="t"><b>' + esc(c.name) + '</b><span>' + esc(M$.ruleText(c)) + '</span></div>' + ic('chev', 'color:var(--mu)') + '</button>'; }).join('') + '</div><button class="btn p" data-a="cat" data-v="">' + ic('plus') + 'Add a category</button>';
-    else if (id === 'recurring') body = '<div class="card">' + H.recurring.map(function (r) { return '<button class="row" data-a="rec" data-v="' + esc(r.id) + '"><div class="t"><b>' + esc(r.name) + '</b><span>' + M$.EVERY[r.every] + ' · ' + sgn(r.amt, false) + '</span></div>' + ic('chev', 'color:var(--mu)') + '</button>'; }).join('') + '</div><button class="btn p" data-a="rec" data-v="">' + ic('plus') + 'Add income or a bill</button>';
+    else if (id === 'recurring') body = '<div class="card">' + (H.recurring.length ? '' : '<p class="empty">Nothing recurring yet. Add a paycheck or a bill.</p>') + H.recurring.map(function (r) { return '<button class="row" data-a="rec" data-v="' + esc(r.id) + '"><div class="t"><b>' + esc(r.name) + '</b><span>' + M$.EVERY[r.every] + ' · ' + sgn(r.amt, false) + '</span></div>' + ic('chev', 'color:var(--mu)') + '</button>'; }).join('') + '</div><button class="btn p" data-a="rec" data-v="">' + ic('plus') + 'Add income or a bill</button>';
     else if (id === 'rules') body = '<p class="mu" style="margin:0">When a statement line contains these words, it files into the category by itself. Add one from any imported line with "Remember this".</p><div class="card">' + (H.rules.length ? H.rules.map(function (r) { return '<div class="row"><div class="t"><b>' + esc(r.match) + '</b><span>' + esc(catName(r.cat)) + '</span></div><button class="chip" data-a="delrule" data-v="' + esc(r.id) + '">Remove</button></div>'; }).join('') : '<p class="empty">No rules yet.</p>') + '</div>';
     else if (id === 'income') body = '<div class="card pad stack"><div class="spread" style="margin:0"><span>Take-home pay (from recurring income)</span><b>' + whole(M$.expectedIncome(H.recurring)) + '</b></div><div class="spread" style="margin:0"><span>Bills total (from recurring bills)</span><b>' + whole(M$.billsTotal(H.recurring)) + '</b></div><label class="fld"><span class="lab">Gross income a month, before taxes</span><input id="gross" inputmode="decimal" value="' + esc(H.household.gross || '') + '"></label><button class="btn p" data-a="savegross">Save</button></div><p class="note" style="text-align:left">Formulas use these values. Take-home pay and bills update when you change recurring items.</p>';
     else if (id === 'bank') body = '<div class="card pad stack"><p style="margin:0">Each month, download your transactions from Resource Bank online banking as a CSV file and import them. Ch-Ching matches every line to what you logged and adds the rest.</p><p class="mu" style="margin:0">Linking the bank directly is planned for later, once we confirm a read-only service covers Resource Bank.</p><button class="btn s" data-a="ov" data-v="import">' + ic('up') + 'Import a statement</button></div>';
     else if (id === 'notify') body = notifyPage();
     else if (id === 'help') body = '<div class="card">' + HELP.map(function (h, i) { return '<details class="row col"><summary><b>' + h[0] + '</b></summary><p class="mu" style="margin:8px 0 0">' + h[1] + '</p></details>'; }).join('') + '</div>';
     else if (id === 'new') body = WHATS_NEW.map(function (w) { return '<div class="card pad"><b>Version ' + w[0] + '</b><ul class="mu" style="margin:8px 0 0;padding-left:20px">' + w[1].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>'; }).join('');
-    return titleBar(name, ['sub', 'Settings', '']) + body;
+    return { title: name, back: ['sub', ''], body: body };
   }
   var HELP = [
     ['Log an expense in two taps', 'On Home, tap a Quick log chip, type the amount and tap Save. Use "Log expense or income" for anything else. Tap any entry later to change or delete it.'],
@@ -357,7 +365,7 @@
     ['Pay from an account, deposit into one', 'When you log an expense, pick which account it comes out of. Income goes into the account you pick. Paychecks set up under recurring land in their account by themselves on payday. Use Move money for an ATM withdrawal or a transfer to savings.'],
     ['Bills you pay yourself', 'Edit a recurring bill and choose "I pay it". Add the earliest date you can pay, a reminder date and the date late fees start. It shows under Bills to pay on Home, and you get notifications on those days. Tap Pay when it is paid.'],
     ['Save up for a bill every 3 months', 'Edit the bill, set How often to Every 3 months and turn on Save up for it. Choose how much to set aside each month. The set-aside counts in your budget every month, and when you pay the bill it comes out of what you saved. If the bill came in higher, raise the monthly amount.'],
-    ['Invite your spouse', 'Settings > Household and sharing > Make an invite code. They create their own account and enter the code.']
+    ['Invite your spouse', 'Settings > Household And Sharing > Make an invite code. They create their own account and enter the code.']
   ];
   function notifyPage() {
     var p = UI.prefs || { bills: true, over: true, reconcile: true, plans: true, hour: 8 }, st = UI.pushState;
@@ -376,7 +384,7 @@
     var d = UI.draft, isInc = d.type === 'income', isMove = d.type === 'move';
     var cats = isInc ? [['inc', 'Income']] : sortedCats().map(function (c) { return [c.id, c.name]; });
     var b = d.bill ? H.recurring.find(function (r) { return r.id === d.bill.rid; }) : null;
-    return panel('<div class="ph"><h1 style="font-size:22px">' + (b ? 'Pay ' + esc(b.name) : d.edit ? 'Edit entry' : 'New entry') + '</h1><button class="rb" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
+    return panel({ sheet: true, title: b ? 'Pay ' + esc(b.name) : d.edit ? 'Edit Entry' : isMove ? 'Move Money' : isInc ? 'New Income' : 'New Expense', body:
       (b ? '<p class="mu" style="margin:0">Due ' + esc(M$.parse(d.bill.due).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) + '. Change the amount if the bill was different this time.' + (d.fund ? ' It comes out of what you set aside for it.' : '') + '</p>' :
         '<div class="seg">' + [['expense', 'Expense'], ['income', 'Income']].concat(accts().length > 1 && !d.edit ? [['move', 'Move']] : (d.type === 'move' ? [['move', 'Move']] : [])).map(function (x) { return '<button class="' + (d.type === x[0] ? 'on' : '') + '" data-a="dtype" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>') +
       '<label style="text-align:center"><span class="lab">Amount</span><input id="d-amt" class="amtin" inputmode="decimal" placeholder="$0.00" value="' + esc(d.amt) + '"></label>' +
@@ -387,12 +395,12 @@
       '<div class="grid2"><label class="fld"><span class="lab">Date</span><input id="d-date" type="date" value="' + esc(d.date) + '"></label><label class="fld"><span class="lab">Paid by</span><select id="d-who">' + whoList().map(function (w) { return '<option' + (d.who === w ? ' selected' : '') + '>' + esc(w) + '</option>'; }).join('') + '</select></label></div>' +
       '<label class="fld"><span class="lab">Note</span><input id="d-note" placeholder="Optional" value="' + esc(d.note) + '"></label>' +
       (d.edit || isMove || b ? '' : '<div><div class="lab" style="margin-bottom:8px">Repeats</div><div class="chips">' + [['', 'Just once'], ['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']].map(function (r) { return '<button class="chip' + (d.repeat === r[0] ? ' on' : '') + '" data-a="drep" data-v="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div><p class="note" style="text-align:left;margin:8px 0 0">' + (d.repeat ? 'It goes in recurring income and bills, shows in Coming up and counts in projections.' : 'Pick a repeat to add it to recurring income and bills.') + '</p></div>') +
-      '<button class="btn p" data-a="saveentry">' + (b ? 'Mark paid' : d.edit ? 'Save changes' : isMove ? 'Move it' : d.repeat ? 'Save recurring ' + d.type : 'Save ' + d.type) + '</button>' + (d.edit ? '<button class="btn d" data-a="delentry">Delete entry</button>' : ''), true);
+      '', foot: saveBar('<button class="btn p" data-a="saveentry">' + (b ? 'Mark paid' : d.edit ? 'Save changes' : isMove ? 'Move it' : d.repeat ? 'Save recurring ' + d.type : 'Save ' + d.type) + '</button>', d.edit ? '<button class="btn d" data-a="delentry">Delete</button>' : '') });
   }
   function whoList() { var l = H.members.map(function (m) { return m.name; }).filter(Boolean); if (!l.length) l = [me()]; return l.concat(['Joint', 'Auto-pay', 'Bank']); }
   function ovRec() {
     var r = UI.rec;
-    return panel(titleBar(r.id ? 'Edit recurring' : 'New recurring', ['close', 'Back']) +
+    return panel({ title: r.id ? 'Edit ' + (r.kind === 'income' ? 'Income' : 'Bill') : 'New ' + (r.kind === 'income' ? 'Income' : 'Bill'), body:
       '<div class="seg">' + [['bill', 'Bill'], ['income', 'Income']].map(function (x) { return '<button class="' + (r.kind === x[0] ? 'on' : '') + '" data-a="rkind" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<label class="fld"><span class="lab">Name</span><input id="r-name" value="' + esc(r.name) + '" placeholder="' + (r.kind === 'income' ? 'Paycheck' : 'Car insurance') + '"></label>' +
       '<div class="grid2"><label class="fld"><span class="lab">Amount</span><input id="r-amt" inputmode="decimal" value="' + esc(r.amt) + '"></label><label class="fld"><span class="lab">How often</span><select id="r-every">' + Object.keys(M$.EVERY).map(function (k) { return '<option value="' + k + '"' + (r.every === k ? ' selected' : '') + '>' + M$.EVERY[k] + '</option>'; }).join('') + '</select></label></div>' +
@@ -404,7 +412,7 @@
       (r.kind === 'bill' && r.auto === false ? payWindow(r) : '') +
       (r.kind === 'bill' ? saveUp(r) : '') +
       '<div class="card">' + toggleRow('ractive', '', 'Active', 'Paused items are left out of Coming up and projections', r.active !== false) + '</div>' +
-      '<button class="btn p" data-a="saverec">Save</button>' + (r.id ? '<button class="btn d" data-a="delrec">Delete</button>' : ''));
+      '', foot: saveBar('<button class="btn p" data-a="saverec">Save</button>', r.id ? '<button class="btn d" data-a="delrec">Delete</button>' : '') });
   }
   // The pay window, shown as dates for the next due date and stored as days around every due date.
   function recDue(r) { var t = today(), n = M$.nextDate({ every: r.every, day: +r.day || 1, start: r.start || null, amt: -1 }, M$.addDays(t, -1)); return n || t; }
@@ -429,7 +437,7 @@
   }
   function ovAcct() {
     var a = UI.acct, bal = a.id ? (M$.balances(hh())[a.id] || 0) : 0;
-    return panel(titleBar(a.id ? esc(a.name || 'Account') : 'New account', ['close', 'Back']) +
+    return panel({ title: a.id ? esc(a.name || 'Account') : 'New Account', body:
       '<label class="fld"><span class="lab">Account name</span><input id="a-name" value="' + esc(a.name) + '" placeholder="Checking, Bills savings, Cash in the safe"></label>' +
       '<label class="fld"><span class="lab">Bank or company</span><input id="a-inst" value="' + esc(a.institution) + '" placeholder="Resource Bank, Ally Bank, At home"></label>' +
       '<div><div class="lab" style="margin-bottom:8px">Type</div><div class="chips">' + Object.keys(KINDS).map(function (k) { return '<button class="chip' + (a.kind === k ? ' on' : '') + '" data-a="akind" data-v="' + k + '">' + KINDS[k] + '</button>'; }).join('') + '</div></div>' +
@@ -441,11 +449,11 @@
       '<div class="grid2"><label class="fld"><span class="lab">Phone</span><input id="a-phone" type="tel" value="' + esc(a.phone) + '"></label><label class="fld"><span class="lab">Email</span><input id="a-email" type="email" value="' + esc(a.email) + '"></label></div>' +
       '<label class="fld"><span class="lab">Notes</span><input id="a-notes" value="' + esc(a.notes) + '" placeholder="What it\u2019s for. Never put account numbers here."></label>' +
       (a.id && (a.website || a.phone) ? '<div class="grid2">' + (/^https?:\/\//.test(a.website) ? '<a class="btn s" href="' + esc(a.website) + '" target="_blank" rel="noopener">' + ic('out') + 'Website</a>' : '') + (a.phone ? '<a class="btn s" href="tel:' + esc(a.phone.replace(/[^\d+]/g, '')) + '">' + ic('user') + 'Call</a>' : '') + '</div>' : '') +
-      '<button class="btn p" data-a="saveacct">Save account</button>' + (a.id ? '<button class="btn d" data-a="delacct2">' + (UI.confirmDel ? 'Tap again to delete' : 'Delete account') + '</button>' : ''));
+      '', foot: saveBar('<button class="btn p" data-a="saveacct">Save</button>', a.id ? '<button class="btn d" data-a="delacct2">' + (UI.confirmDel ? 'Tap again' : 'Delete') + '</button>' : '') });
   }
   function ovCat() {
     var c = UI.ce, ctx = M$.context(hh(), c.id ? c : null, today()), v = c.mode === 'formula' ? M$.evalFormula(c.f, ctx) : null;
-    return panel(titleBar(c.id ? esc(c.name || 'Category') : 'New category', ['close', 'Back']) +
+    return panel({ title: c.id ? esc(c.name || 'Category') : 'New Category', body:
       '<label class="fld"><span class="lab">Name</span><input id="c-name" value="' + esc(c.name) + '" placeholder="For example, Kids or Date night"></label>' +
       '<div><div class="lab" style="margin-bottom:8px">How the budget is set</div><div class="seg">' + [['fixed', 'Fixed'], ['formula', 'Formula'], ['save', 'Save up']].map(function (x) { return '<button class="' + (c.mode === x[0] ? 'on' : '') + '" data-a="cmode" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
       (c.mode === 'fixed' ? '<label class="fld"><span class="lab">Each month</span><input id="c-amt" inputmode="decimal" value="' + esc(c.amount || '') + '" placeholder="$0"></label>' : '') +
@@ -458,22 +466,22 @@
         '<div class="row" style="padding:0;border:0;gap:8px;align-items:flex-end"><label class="fld" style="flex:1"><span class="lab" style="font-weight:500">Number</span><input id="c-num" inputmode="decimal" placeholder="12"></label><button class="tok tall" data-a="fnum" data-v="%">Add as %</button><button class="tok tall" data-a="fnum" data-v="$">Add as $</button></div></div>' +
         '<p class="note" style="text-align:left;margin:0">Ideas: (Take-home pay − Bills total) × 5% for fun money. Avg of 3 months for utilities. $50 × 6 for gifts.</p>' : '') +
       '<div class="card">' + toggleRow('ctog', 'roll', 'Carry leftover to next month', 'Unspent money stays in this category', c.roll) + toggleRow('ctog', 'warn', 'Warn us at 80%', 'Both phones get a heads up', c.warn) + '</div>' +
-      '<button class="btn p" data-a="savecat">Save category</button>' + (c.id ? '<button class="btn d" data-a="delcat">Delete category</button>' : ''));
+      '', foot: saveBar('<button class="btn p" data-a="savecat">Save</button>', c.id ? '<button class="btn d" data-a="delcat">Delete</button>' : '') });
   }
   function ovProj() {
     var t = today(), p = M$.project(hh(), t, UI.proj, 1), cur = M$.monthSummary(hh(), t);
-    return panel(titleBar('Next month') +
+    return panel({ title: 'Next Month', body:
       '<div class="seg">' + [['avg3', '3-month average'], ['pace', 'This month\u2019s pace']].map(function (x) { return '<button class="' + (UI.proj === x[0] ? 'on' : '') + '" data-a="projm" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card pad"><div class="lab">' + MONL[p.month.getMonth()] + ' ' + p.month.getFullYear() + ', projected</div><div class="big ' + (p.net >= 0 ? 'pos' : 'neg') + '" style="margin-top:6px">' + (p.net >= 0 ? '+' : '') + whole(p.net) + '</div><div class="mu">' + (p.net >= 0 ? 'left over after everything' : 'more going out than coming in') + '</div>' +
       '<div class="grid2" style="margin-top:14px"><div class="stat inset"><span>Coming in</span><b>' + whole(p.income) + '</b></div><div class="stat inset"><span>Going out</span><b>' + whole(p.spend) + '</b></div></div></div>' +
       '<div class="sec"><h2>By category</h2><span class="lab">vs. budget</span></div><div class="card">' + p.cats.map(function (x) { return '<div class="row"><div class="t"><b>' + esc(x.cat.name) + '</b><span>' + (x.bills ? whole(x.bills) + ' in bills · ' : '') + 'budget ' + whole(x.budget) + '</span></div><div class="amt' + (x.over ? ' neg' : '') + '">' + whole(x.projected) + '</div></div>'; }).join('') + '</div>' +
       (p.lines.length ? '<div class="sec"><h2>Recurring, counted exactly</h2></div><div class="card">' + p.lines.map(function (l) { return '<div class="row"><div class="t"><b>' + esc(l.name) + '</b><span>' + l.times + (l.times > 1 ? ' times' : ' time') + '</span></div><div class="amt' + (l.amt > 0 ? ' pos' : '') + '">' + sgn(l.amt, false) + '</div></div>'; }).join('') + '</div>' : '') +
-      '<p class="note" style="text-align:left">' + (UI.proj === 'pace' ? 'Day-to-day spending is this month\u2019s spending so far (' + whole(cur.spent) + '), less bills already paid, stretched to a full month.' : 'Day-to-day spending is each category\u2019s average over the last 3 months, less its recurring bills.') + ' Paychecks and bills are counted on the dates they land.</p>');
+      '<p class="note" style="text-align:left">' + (UI.proj === 'pace' ? 'Day-to-day spending is this month\u2019s spending so far (' + whole(cur.spent) + '), less bills already paid, stretched to a full month.' : 'Day-to-day spending is each category\u2019s average over the last 3 months, less its recurring bills.') + ' Paychecks and bills are counted on the dates they land.</p>' });
   }
   function ovPlan() {
     var p = UI.plan, a = M$.afford(hh(), { cost: num(p.cost) || 0, by: p.by, saved: num(p.saved) || 0 }, today());
     var ready = num(p.cost) > 0 && p.by;
-    return panel(titleBar('Can we afford it?') +
+    return panel({ title: 'Can We Afford It?', body:
       '<p class="mu" style="margin:0">See where you\u2019ll be on a date if you keep going like this.</p>' +
       '<label class="fld"><span class="lab">What is it?</span><input id="pl-name" value="' + esc(p.name) + '" placeholder="New furnace, vacation, truck"></label>' +
       '<div class="grid2"><label class="fld"><span class="lab">It costs</span><input id="pl-cost" inputmode="decimal" value="' + esc(p.cost) + '" placeholder="$6,500"></label><label class="fld"><span class="lab">We need it by</span><input id="pl-by" type="date" value="' + esc(p.by) + '"></label></div>' +
@@ -482,11 +490,10 @@
       (ready ? '<div class="card pad stack ' + (a.ok ? 'good' : 'short') + '"><div class="lab">' + (a.ok ? 'Yes, on track' : 'Not yet at this rate') + '</div><div class="big ' + (a.ok ? 'pos' : 'neg') + '">' + (a.ok ? '+' + whole(a.extra) : '−' + whole(a.short)) + '</div><div class="mu" style="margin-top:-8px">' + (a.ok ? 'to spare on ' : 'short on ') + M$.parse(p.by).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '</div>' +
         '<div class="calc"><div><span>Saved now</span><b>' + whole(a.saved) + '</b></div><div><span>+ Projected income a month</span><b>' + whole(a.income) + '</b></div><div><span>− Projected spending a month</span><b>' + whole(a.spend) + '</b></div><div><span>× Months left</span><b>' + a.months + '</b></div><div class="tot"><span>= You\u2019ll have</span><b>' + whole(a.willHave) + '</b></div><div><span>It costs</span><b>' + whole(a.cost) + '</b></div></div>' +
         '<p class="mu" style="margin:0;font-size:14px">' + (a.ok ? 'Keeping ' + whole(a.perMonth) + ' a month aside gets you there.' : 'Setting aside ' + whole(a.perMonth) + ' a month would cover it. Your projected surplus is ' + whole(a.surplus) + '.') + '</p></div>' : '') +
-      '<button class="btn p" data-a="saveplan"' + (ready ? '' : ' disabled') + '>' + (p.id ? 'Save plan' : 'Save as a plan') + '</button>' + (p.id ? '<button class="btn d" data-a="delplan">Delete plan</button>' : '') +
-      '<p class="note" style="text-align:left">Projected income and spending use your recurring items and 3-month averages, the same as Project next month.</p>');
+      '<p class="note" style="text-align:left;margin:0">Projected income and spending use your recurring items and 3-month averages, the same as Project next month.</p>', foot: saveBar('<button class="btn p" data-a="saveplan"' + (ready ? '' : ' disabled') + '>' + (p.id ? 'Save plan' : 'Save as a plan') + '</button>', p.id ? '<button class="btn d" data-a="delplan">Delete</button>' : '') });
   }
   function ovImport() {
-    var im = UI.imp, body = '';
+    var im = UI.imp, body = '', foot = '';
     var steps = '<div class="steps">' + ['Pick file', 'Review', 'Done'].map(function (l, i) { return '<div><div class="track" style="height:4px"><div class="fill" style="width:' + (im.step > i ? 100 : 0) + '%"></div></div><span>' + l + '</span></div>'; }).join('') + '</div>';
     if (im.step === 1) body = '<p class="mu" style="margin:0">Download your transactions from Resource Bank online banking as a CSV file, then add it here. Ch-Ching matches each line to what you logged and adds the rest.</p>' +
       (accts().length ? '<label class="fld"><span class="lab">Statement for</span><select id="imp-acct">' + accts().map(function (a) { return '<option value="' + esc(a.id) + '"' + (im.acct === a.id ? ' selected' : '') + '>' + esc(a.name) + (a.institution ? ' · ' + esc(a.institution) : '') + '</option>'; }).join('') + '</select></label>' : '') +
@@ -500,10 +507,12 @@
         '<div class="card">' + im.rows.map(function (r, i) {
           return '<div class="row wrap"><div class="t"><b style="font-size:14px">' + esc(r.name) + '</b><span class="' + (r.status === 'match' ? 'pos' : r.status === 'review' ? 'warn-t' : '') + '">' + (r.status === 'match' ? 'Matches \u201c' + esc(r.label) + '\u201d' : r.status === 'review' ? 'New · pick a category' : 'New · ' + esc(catName(r.cat)) + (r.byRule ? ' by rule' : '')) + ' · ' + MON[M$.parse(r.date).getMonth()] + ' ' + M$.parse(r.date).getDate() + '</span></div><div class="amt">' + sgn(r.amt) + '</div>' +
             (r.status !== 'match' && r.amt < 0 ? '<div class="pick"><select class="chip" data-c="impcat" data-i="' + i + '" aria-label="Category for ' + esc(r.name) + '"><option value="">' + (r.cat ? 'Change category…' : 'Pick a category…') + '</option>' + sortedCats().map(function (c) { return '<option value="' + esc(c.id) + '"' + (r.cat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' + (r.cat && !r.byRule ? '<button class="chip' + (r.remember ? ' on' : '') + '" data-a="remember" data-v="' + i + '">Remember this</button>' : '') + '</div>' : '') + '</div>';
-        }).join('') + '</div><button class="btn p" data-a="impgo">Add ' + add + (add === 1 ? ' entry' : ' entries') + ' and finish</button>';
-    } else body = '<div class="done">' + '<div class="tick">' + ic('check', 'width:38px;height:38px') + '</div><h1 style="margin:0;font-size:26px">' + esc(monthLabel(im.month)) + ' reconciled</h1><p class="mu" style="margin:0">' + im.rows.length + ' of ' + im.rows.length + ' statement lines accounted for.</p></div>' +
-      '<div class="card"><div class="row"><span class="t">Matched to your entries</span><b>' + im.matched + '</b></div><div class="row"><span class="t">Added from the statement</span><b>' + im.added + '</b></div><div class="row"><span class="t">Still need a category</span><b style="color:var(--warn)">' + im.left + '</b></div>' + (im.unmatched ? '<div class="row"><span class="t">Your entries not on the statement</span><b>' + im.unmatched + '</b></div>' : '') + '</div><button class="btn p" data-a="impdone">See expenses</button>';
-    return panel(titleBar('Import statement') + steps + body);
+        }).join('') + '</div>'; foot = '<button class="btn p" data-a="impgo">Add ' + add + (add === 1 ? ' entry' : ' entries') + ' and finish</button>';
+    } else {
+      body = '<div class="done">' + '<div class="tick">' + ic('check', 'width:38px;height:38px') + '</div><h1 style="margin:0;font-size:26px">' + esc(monthLabel(im.month)) + ' reconciled</h1><p class="mu" style="margin:0">' + im.rows.length + ' of ' + im.rows.length + ' statement lines accounted for.</p></div>' +
+      '<div class="card"><div class="row"><span class="t">Matched to your entries</span><b>' + im.matched + '</b></div><div class="row"><span class="t">Added from the statement</span><b>' + im.added + '</b></div><div class="row"><span class="t">Still need a category</span><b style="color:var(--warn)">' + im.left + '</b></div>' + (im.unmatched ? '<div class="row"><span class="t">Your entries not on the statement</span><b>' + im.unmatched + '</b></div>' : '') + '</div>'; foot = '<button class="btn p" data-a="impdone">See expenses</button>';
+    }
+    return panel({ title: 'Import Statement', top: steps, body: body, foot: foot });
   }
   function monthLabel(k) { var p = String(k).split('-'); return MONL[+p[1] - 1] + ' ' + p[0]; }
 
@@ -518,12 +527,12 @@
     if (UI.screen === 'loading') app.innerHTML = '<div class="login"><div class="brand">' + bigMark() + '' + wordmark() + '<p>Loading…</p></div></div>';
     else if (UI.screen === 'login') app.innerHTML = login();
     else if (UI.screen === 'setup') app.innerHTML = setup();
-    else app.innerHTML = head() + '<main id="main">' + { home: home, budget: budget, expenses: expenses, reports: reports }[UI.tab]() + '</main>' + navBar();
+    else app.innerHTML = head() + '<main id="main"><div class="mi">' + { home: home, budget: budget, expenses: expenses, reports: reports }[UI.tab]() + '</div></main>' + navBar();
     if (lastTab === UI.tab && $('main')) $('main').scrollTop = st;
     lastTab = UI.tab;
-    var L = $('#layer'), pp = L.querySelector('.panel'), pst = pp ? pp.scrollTop : 0, key = UI.ov + (UI.sub || '');
+    var L = $('#layer'), pp = L.querySelector('.pb'), pst = pp ? pp.scrollTop : 0, key = UI.ov + (UI.sub || '');
     L.innerHTML = UI.screen !== 'app' ? '' : ({ search: ovSearch, settings: ovSettings, add: ovAdd, cat: ovCat, import: ovImport, proj: ovProj, plan: ovPlan, rec: ovRec, acct: ovAcct }[UI.ov] || function () { return ''; })();
-    if (key === lastOv && L.querySelector('.panel')) L.querySelector('.panel').scrollTop = pst;
+    if (key === lastOv && L.querySelector('.pb')) L.querySelector('.pb').scrollTop = pst;
     lastOv = key;
     if (UI.toast) L.insertAdjacentHTML('beforeend', '<div class="toast" role="status">' + esc(UI.toast) + '</div>');
     badge();
@@ -788,21 +797,21 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && UI.ov) { UI.draft = null; A.close(); } });
 
   // ---------- pull down to refresh ----------
-  // Pull down from the top of any tab: checks for a new version (and reloads into it), then refreshes the numbers.
+  // Pull down from the top of any tab (the page bounces on its own): checks for a new version (and reloads into it), then refreshes the numbers.
   (function () {
     var y0 = null, d = 0, busy = false, T = 70;
     var ptr = function () { var p = $('#ptr'); if (!p) { p = document.createElement('div'); p.id = 'ptr'; p.innerHTML = ic('down') + '<span></span>'; document.body.appendChild(p); } return p; };
     function show(dist, text) { var p = ptr(), h = $('header'); p.style.top = ((h ? h.getBoundingClientRect().bottom : 0) + 6) + 'px'; p.style.opacity = Math.min(1, dist / T); p.style.transform = 'translateX(-50%) translateY(' + Math.min(dist, T + 20) * 0.5 + 'px)'; p.classList.toggle('ready', dist >= T); p.querySelector('span').textContent = text; }
-    function hide() { var p = $('#ptr'); if (p) { p.style.opacity = 0; p.classList.remove('spin', 'ready'); } var m = $('main'); if (m) { m.style.transition = ''; m.style.transform = ''; } }
+    function hide() { var p = $('#ptr'); if (p) { p.style.opacity = 0; p.classList.remove('spin', 'ready'); } }
     document.addEventListener('touchstart', function (e) { var m = $('main'); y0 = !busy && !UI.ov && UI.screen === 'app' && m && m.contains(e.target) && m.scrollTop <= 0 ? e.touches[0].clientY : null; d = 0; }, { passive: true });
     document.addEventListener('touchmove', function (e) {
       if (y0 == null) return; d = e.touches[0].clientY - y0; var m = $('main');
       if (d <= 0 || m.scrollTop > 0) { d = 0; hide(); return; }
-      m.style.transition = 'none'; m.style.transform = 'translateY(' + Math.min(d, T + 20) * 0.4 + 'px)'; show(d, d >= T ? 'Let go to refresh' : 'Pull to refresh');
+      show(d, d >= T ? 'Let go to refresh' : 'Pull to refresh');
     }, { passive: true });
     document.addEventListener('touchend', function () { if (y0 == null) return; y0 = null; if (d >= T) refresh(); else hide(); d = 0; });
     function refresh() {
-      busy = true; show(T, 'Checking for updates…'); ptr().classList.add('spin'); var m = $('main'); if (m) m.style.transition = ''; if (m) m.style.transform = 'translateY(' + T * 0.4 + 'px)';
+      busy = true; show(T, 'Checking for updates…'); ptr().classList.add('spin');
       fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
         if (newer(v.version)) { show(T, 'Updating to ' + v.version + '…'); return updateNow(); }
         return (DEMO ? Promise.resolve() : loadCloud()).then(function () { runAuto(); if (DEMO) demoNotices(); busy = false; hide(); render(); toast('Up to date · version ' + APP_VERSION); });
