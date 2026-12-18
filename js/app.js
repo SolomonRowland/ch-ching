@@ -1,8 +1,9 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.2.2';
+  var APP_VERSION = '1.2.3';
   var WHATS_NEW = [
+    ['1.2.3', ['Sharp Ch-Ching logo on iPhone', 'Simpler sign-in page: email and password only']],
     ['1.2.2', ['Accounts are on: sign in, share with your household, and get notifications']],
     ['1.2.1', ['Top bar and tabs stay still and solid. Only the middle scrolls, with a bounce at the top and bottom', 'Every form has a close X at the top right and Save at the bottom', 'Headings capitalized and spacing evened out on every page', 'Fixed filter chips getting cut off and the import Done button', 'New Settings > App Version page: check for updates and update with one tap']],
     ['1.2.0', ['Starts blank, ready for your own numbers', 'Pull down on any tab to check for an update and refresh']],
@@ -165,13 +166,14 @@
   }
 
   // ---------- frame ----------
+  // The logo is a sharp PNG, not the SVG: iPhone Safari draws the SVG's marble filters at low resolution, which looked blurry.
   function head() {
     var t = today(), n = unread();
     return '<header><div class="mark" aria-hidden="true">' + mark() + '</div><div class="hh"><b>' + esc(H.household.name) + '</b><span>' + MONL[t.getMonth()] + ' ' + t.getFullYear() + (H.members.length > 1 ? ' · shared' : '') + (DEMO ? ' · demo' : '') + '</span></div>' +
       '<button class="rb" data-a="ov" data-v="search" aria-label="Search">' + ic('search') + '</button>' +
       '<button class="rb" data-a="ov" data-v="settings" aria-label="Settings' + (n ? ', ' + n + ' new notifications' : '') + '">' + ic('gear') + (n ? '<span class="cnt">' + n + '</span>' : (UI.latest ? '<span class="dot"></span>' : '')) + '</button></header>';
   }
-  function mark() { return '<img src="icons/logo.svg" width="40" height="40" alt="">'; }
+  function mark() { return '<img src="icons/logo-256.png" width="40" height="40" alt="">'; }
   function navBar() {
     return '<nav>' + [['home', 'Home', 'home'], ['budget', 'Budget', 'budget'], ['expenses', 'Expenses', 'exp'], ['reports', 'Reports', 'rep']].map(function (x) {
       return '<button class="' + (UI.tab === x[0] ? 'on' : '') + '" data-a="tab" data-v="' + x[0] + '"' + (UI.tab === x[0] ? ' aria-current="page"' : '') + '>' + ic(x[2]) + x[1] + '</button>';
@@ -277,13 +279,13 @@
       (m !== 'reset' ? '<label class="fld"><span class="lab">' + (m === 'newpw' ? 'New password' : 'Password') + '</span><input id="au-pw" type="password" minlength="8" autocomplete="' + (m === 'signin' ? 'current-password' : 'new-password') + '" required></label>' : '') +
       (a.msg ? '<p class="msg' + (a.err ? ' err' : '') + '" role="status">' + esc(a.msg) + '</p>' : '') +
       '<button class="btn p" type="submit"' + (a.busy ? ' disabled' : '') + '>' + (a.busy ? 'One moment…' : { signin: 'Sign in', signup: 'Create account', reset: 'Email me a reset link', newpw: 'Save password' }[m]) + '</button>' +
-      (m === 'signin' ? '<button type="button" class="btn s" data-a="magic">Email me a sign-in link</button><div class="spread" style="margin:0"><button type="button" class="link" data-a="authmode" data-v="reset">Forgot password?</button><button type="button" class="link" data-a="authmode" data-v="signup">Create an account</button></div>' : '<button type="button" class="link" style="align-self:center" data-a="authmode" data-v="signin">Back to sign in</button>') +
+      (m === 'signin' ? '<div class="spread" style="margin:0"><button type="button" class="link" data-a="authmode" data-v="reset">Forgot password?</button><button type="button" class="link" data-a="authmode" data-v="signup">Create an account</button></div>' : '<button type="button" class="link" style="align-self:center" data-a="authmode" data-v="signin">Back to sign in</button>') +
       '</form><div class="card row" style="align-items:flex-start">' + ic('users', 'color:var(--ac)') + '<p class="mu" style="margin:0;font-size:14px">You and your wife each have your own sign-in. You both see and edit the same household budget, and every entry shows who logged it.</p></div></div>';
   }
   // The name, with the logo's cent sign standing in for both C's.
   function cent() { return '<svg class="cent" viewBox="280 196 480 628" aria-hidden="true"><path d="M690 352a212 212 0 1 0 0 320" fill="none" stroke="currentColor" stroke-width="100" stroke-linecap="round"/><path d="M520 214V806" stroke="currentColor" stroke-width="64" stroke-linecap="round"/></svg>'; }
   function wordmark() { return '<h1 class="wordmark" aria-label="Ch-Ching">' + cent() + '<span aria-hidden="true">h-</span>' + cent() + '<span aria-hidden="true">hing</span></h1>'; }
-  function bigMark() { return '<img class="bigmark" src="icons/logo.svg" width="76" height="76" alt="">'; }
+  function bigMark() { return '<img class="bigmark" src="icons/logo-256.png" width="76" height="76" alt="">'; }
   function setup() {
     var a = UI.auth;
     return '<div class="login"><div class="brand">' + bigMark() + '<h1>Welcome, ' + esc(me()) + '</h1><p>Start your household budget, or join the one your spouse started.</p></div>' +
