@@ -1,8 +1,9 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.2.1';
+  var APP_VERSION = '1.2.2';
   var WHATS_NEW = [
+    ['1.2.2', ['Accounts are on: sign in, share with your household, and get notifications']],
     ['1.2.1', ['Top bar and tabs stay still and solid. Only the middle scrolls, with a bounce at the top and bottom', 'Every form has a close X at the top right and Save at the bottom', 'Headings capitalized and spacing evened out on every page', 'Fixed filter chips getting cut off and the import Done button', 'New Settings > App Version page: check for updates and update with one tap']],
     ['1.2.0', ['Starts blank, ready for your own numbers', 'Pull down on any tab to check for an update and refresh']],
     ['1.1.1', ['Sharper top bar on iPhone']],
