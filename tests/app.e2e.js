@@ -13,6 +13,8 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   let n = 0; const shot = async (name) => { await p.waitForTimeout(250); await p.screenshot({ path: `${__dirname}/shots/${String(++n).padStart(2, '0')}-${name}.png` }); };
   const tap = (sel) => p.click(sel);
   const expect = async (text) => { if (!(await p.content()).includes(text)) throw new Error('Expected to see: ' + text); };
+  await expect('Add your accounts'); await expect('Nothing logged yet'); await shot('blank-start');
+  await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=sampledata]'); await p.waitForSelector('nav');
   await shot('home'); await expect('left to spend this month'); await expect('statement check');
   await tap('[data-a=ov][data-v=proj]'); await expect('left over after everything'); await shot('projection');
   await tap('[data-a=projm][data-v=pace]'); await shot('projection-avg'); await tap('[data-a=close]');
@@ -36,6 +38,8 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=acct][data-v=cash]'); await expect('Balance today'); await shot('account'); await p.fill('#a-bal', '500'); await tap('[data-a=saveacct]'); await expect('$500.00');
   await tap('[data-a=move]'); await expect('Move it'); await p.fill('#d-amt', '60'); await tap('[data-a=dto][data-v=cash]'); await shot('move'); await tap('[data-a=saveentry]'); await expect('$560.00');
   await tap('[data-a=add]'); await p.fill('#d-amt', '50'); await p.fill('#d-name', 'Dinner'); await tap('[data-a=dacct][data-v=cash]'); await shot('expense-from-account'); await tap('[data-a=saveentry]'); await expect('$510.00');
+  await tap('[data-a=tab][data-v=expenses]'); { const ok = await p.evaluate(() => { const h = document.querySelector('.hs'); return h.getBoundingClientRect().height >= 38; }); if (!ok) throw new Error('Filter chips squashed'); }
+  await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=sub][data-v=version]'); await expect('This phone has'); await tap('[data-a=checkupd]'); await p.waitForTimeout(400); await expect('You have the newest version'); await shot('app-version'); await tap('[data-a=close]');
   await tap('[data-a=tab][data-v=expenses]'); await shot('expenses');
   await tap('[data-a=ov][data-v=import]'); await tap('[data-a=sample]'); await expect('Match your entries'); await shot('import-review');
   await p.selectOption('select[data-c=impcat]', 'fun'); await tap('[data-a=remember]'); await tap('[data-a=impgo]'); await expect('reconciled'); await shot('import-done'); await tap('[data-a=impdone]');
@@ -49,6 +53,11 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=sub][data-v=accounts]'); await expect('Cash in the safe'); await shot('settings-accounts'); await tap('[data-a=sub][data-v=""]');
   await tap('[data-a=sub][data-v=household]'); await tap('[data-a=invite]'); await shot('household'); await tap('[data-a=sub][data-v=""]');
   await tap('[data-a=sub][data-v=appearance]'); await tap('[data-a=accent][data-v="2"]'); await shot('appearance');
+  // Pull-down refresh, then Start blank clears everything.
+  await tap('[data-a=sub][data-v=""]'); await p.evaluate(() => window.ChChing && document.querySelector('[data-a=close]').click());
+  await p.evaluate(() => { const m = document.querySelector('main'); const t = (type, y) => { const e = new Event(type, { bubbles: true }); e.touches = [{ clientY: y }]; m.dispatchEvent(e); }; t('touchstart', 100); t('touchmove', 200); document.dispatchEvent(new Event('touchend')); });
+  await p.waitForSelector('.toast'); await expect('Up to date');
+  await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=reset]'); await tap('[data-a=reset]'); await expect('Add your accounts');
   // Wide screen.
   const w = await b.newPage({ viewport: { width: 1280, height: 800 } }); w.on('pageerror', (e) => errs.push(e.message));
   await w.goto(BASE); await w.waitForSelector('nav'); await w.screenshot({ path: `${__dirname}/shots/${String(++n).padStart(2, '0')}-desktop.png` });

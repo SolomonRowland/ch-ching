@@ -1,7 +1,7 @@
 /* Ch-Ching styles. White cards over white marble; accent colour set from Settings > Appearance. */
 :root{color-scheme:light;--bg:#F7F6F3;--card:#FFFFFF;--ink:#17191C;--mu:#5E636A;--line:rgba(23,25,28,.09);--ac:#2F5546;--acs:rgba(47,85,70,.09);--bad:#A3402F;--bads:rgba(163,64,47,.09);--warn:#8A5D0B;--warns:rgba(178,128,20,.12);--sh:0 1px 2px rgba(23,25,28,.04),0 6px 20px rgba(23,25,28,.06);--r:16px}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0;overscroll-behavior:none}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,-apple-system,"Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
@@ -9,14 +9,21 @@ button{cursor:pointer;background:none;border:0;padding:0}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #marble{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 body.plain #marble{display:none}
-.app{position:relative;z-index:1;max-width:520px;height:100%;margin:0 auto;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:rgba(255,255,255,.78);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.app{position:relative;z-index:1;max-width:520px;height:100%;margin:0 auto;display:flex;flex-direction:column;overflow:hidden}
+/* Header and tabs are solid and never move. Only the middle scrolls. iPhone Safari blurs see-through bars, so nothing here is see-through. */
+header{position:relative;flex:none;z-index:3;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:#FFFFFF;border-bottom:1px solid var(--line)}
 .mark{width:40px;height:40px;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:0 1px 3px rgba(23,25,28,.1);background:#fff;color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px;flex:none}
 .hh{flex:1}.hh b{display:block;font-size:16px}.hh span{font-size:13px;color:var(--mu)}
 .rb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#fff;border:1px solid var(--line);position:relative}
 .dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--ac);border:2px solid #fff}
-main{flex:1;overflow-y:auto;padding:16px 16px 28px;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch}
-nav{display:flex;padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(255,255,255,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.mi,.pbi{display:flex;flex-direction:column;gap:14px}
+/* Nothing in a page may squash: this is what cut the filter chips in half. */
+.mi>*,.pbi>*{flex-shrink:0}
+.mi{padding:16px 16px 28px}
+/* Always a hair taller than the screen on phones, so the top and bottom bounce even on a short page. */
+@media (pointer:coarse){.mi{min-height:calc(100% + 1px)}.ov:not(.sheet) .pbi{min-height:calc(100% + 1px)}}
+nav{flex:none;position:relative;z-index:3;display:flex;padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px));background:#FFFFFF;border-top:1px solid var(--line)}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--mu);padding:6px 0;min-height:52px;border-radius:12px}
 nav button.on{color:var(--ink)}nav button.on svg{stroke-width:2.1}
 nav button.on::after{content:"";width:18px;height:3px;border-radius:2px;background:var(--ac);margin-top:1px}
@@ -33,6 +40,7 @@ nav button.on::after{content:"";width:18px;height:3px;border-radius:2px;backgrou
 .ico{width:38px;height:38px;border-radius:11px;background:#F3F2EF;display:grid;place-items:center;flex:none;color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:38px;padding:0 14px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 1px 2px rgba(23,25,28,.04)}
+.chips .chip,.hs .chip,.hs>*{flex:none}
 .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .hs{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none}.hs::-webkit-scrollbar{display:none}
 .btn{min-height:50px;border-radius:14px;padding:0 18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
@@ -60,11 +68,16 @@ nav button.on::after{content:"";width:18px;height:3px;border-radius:2px;backgrou
 .fld input:focus,.fld select:focus{border-color:var(--ink)}
 .ov{position:fixed;inset:0;z-index:5;display:flex;justify-content:center}
 .ov.sheet{align-items:flex-end;background:rgba(23,25,28,.32)}
-.panel{width:100%;max-width:520px;background:#FAF9F7;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 32px;display:flex;flex-direction:column;gap:14px}
-.sheet .panel{background:#fff;border-radius:22px 22px 0 0;max-height:94%;padding-top:10px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,.12)}
+.panel{width:100%;max-width:520px;height:100%;background:#FAF9F7;display:flex;flex-direction:column;overflow:hidden}
+.sheet .panel{height:auto;max-height:94%;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.12)}
+.ph{flex:none;display:flex;flex-direction:column;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 12px;background:#FFFFFF;border-bottom:1px solid var(--line)}
+.sheet .ph{padding-top:8px;border-radius:22px 22px 0 0}
+.phr{display:flex;align-items:center;gap:10px;min-height:44px}.ph h1{flex:1;margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
+.pb{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.pbi{padding:16px 16px 28px}
+.pf{flex:none;display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:#FFFFFF;border-top:1px solid var(--line)}
+.pf .btn.p{flex:1}.pf .btn.d{width:auto;flex:none;min-width:96px}
 .grab{width:40px;height:5px;border-radius:3px;background:#DAD9D5;align-self:center}
-.ph{display:flex;align-items:center;gap:8px;min-height:48px}.ph h1{flex:1;margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
-.back{color:var(--ac);font-weight:700;min-height:44px;display:flex;align-items:center;gap:2px}
 .amtin{border:0;outline:none;background:none;text-align:center;font-size:48px;font-weight:800;width:100%;font-variant-numeric:tabular-nums}
 .tok{min-height:38px;padding:0 12px;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:14px;font-weight:600}
 .tok.v{background:var(--acs);border-color:rgba(47,85,70,.3);color:var(--ac)}
@@ -110,7 +123,6 @@ h2{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
 .done{text-align:center;padding:26px 10px 4px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .tick{width:76px;height:76px;border-radius:50%;background:var(--acs);color:var(--ac);display:grid;place-items:center}
 .sicon{position:absolute;left:14px;top:14px;color:var(--mu)}
-.pt{margin:0;font-size:26px;font-weight:800}
 .tok.tall{min-height:50px}
 .plan{width:100%}
 details summary{cursor:pointer;list-style:none;min-height:28px;display:flex;align-items:center}details summary::-webkit-details-marker{display:none}
@@ -120,3 +132,8 @@ details summary::after{content:"+";margin-left:auto;color:var(--mu);font-size:20
 
 .mark img{display:block;width:100%;height:100%}
 .wordmark{display:flex;align-items:baseline;justify-content:center}.brand .wordmark svg.cent{display:block;height:.9em;width:.688em;flex:none;align-self:baseline;transform:translateY(.085em);margin:0 .01em 0 0}
+#ptr{position:fixed;left:50%;z-index:2;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);box-shadow:var(--sh);font-size:13px;font-weight:700;color:var(--mu);opacity:0;pointer-events:none;transition:opacity .15s}#ptr svg{width:18px;height:18px;transition:transform .2s}#ptr.ready svg{transform:rotate(180deg);color:var(--ac)}#ptr.spin svg{animation:ptrspin .8s linear infinite}@keyframes ptrspin{to{transform:rotate(360deg)}}
+
+
+/* Headers and section titles: First Letter Of Each Word. */
+h1,h2,.sec h2{text-transform:capitalize}.brand h1,.wordmark,h2 .nt{text-transform:none}
