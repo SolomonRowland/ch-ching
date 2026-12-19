@@ -1,8 +1,9 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.2.3';
+  var APP_VERSION = '1.3.0';
   var WHATS_NEW = [
+    ['1.3.0', ['Saving up for Christmas, birthdays and anything that isn\u2019t monthly: set what it costs, how often and the next date, and Ch-Ching works out how much to set aside each month', 'Spending on it comes out of what you saved, so the big month isn\u2019t a shock', 'Budget > Saving Up shows how far along each one is, with a heads-up if you\u2019re falling short']],
     ['1.2.3', ['Sharp Ch-Ching logo on iPhone', 'Simpler sign-in page: email and password only', 'Date and drop-down fields on iPhone stay in their own space instead of running over the field beside them', 'Logo, search and gear sit a little lower, below the iPhone\u2019s blur at the top']],
     ['1.2.2', ['Accounts are on: sign in, share with your household, and get notifications']],
     ['1.2.1', ['Top bar and tabs stay still and solid. Only the middle scrolls, with a bounce at the top and bottom', 'Every form has a close X at the top right and Save at the bottom', 'Headings capitalized and spacing evened out on every page', 'Fixed filter chips getting cut off and the import Done button', 'New Settings > App Version page: check for updates and update with one tap']],
@@ -63,7 +64,8 @@
         { id: 'util', name: 'Utilities', mode: 'formula', f: [['v', 'avg3']] },
         { id: 'eat', name: 'Eating out', mode: 'fixed', amount: 200, f: [] },
         { id: 'fun', name: 'Fun money', mode: 'formula', f: [['o', '('], ['v', 'take'], ['o', '−'], ['v', 'bills'], ['o', ')'], ['o', '×'], ['n', 5, '%']] },
-        { id: 'xmas', name: 'Christmas', mode: 'save', amount: 100, goal: 1200, saved: 1000, f: [] }
+        { id: 'xmas', name: 'Christmas', mode: 'save', amount: 100, goal: 1200, saved: 900, saved_as_of: M$.ymd(new Date(t.getFullYear(), t.getMonth(), 1)), every: 'yearly', due: t.getFullYear() + '-12-25', f: [] },
+        { id: 'bday', name: 'Birthdays', mode: 'save', amount: 40, goal: 300, saved: 120, saved_as_of: M$.ymd(new Date(t.getFullYear(), t.getMonth(), 1)), every: 'yearly', due: M$.ymd(new Date(t.getFullYear(), t.getMonth() + 5, 14)), f: [] }
       ].map(function (c, i) { return Object.assign({ goal: 0, saved: 0, amount: 0, roll: false, warn: true, sort: i }, c); }),
       recurring: [
         { id: 'r1', name: 'TRC paycheck', amt: 1300, every: 'weekly', day: 1, start: M$.ymd(friday), cat: 'inc', acct: 'chk' },
@@ -95,13 +97,13 @@
       e(mb, 22, 'Car insurance', 'gas', -142, 'Auto-pay'); e(mb, 26, 'Phone', 'util', -118, 'Auto-pay');
       e(mb, 24, 'Electric and gas', 'util', -(166 + k), 'Solomon');
       e(mb, 7, 'Date night', 'eat', -(74 + k), 'Solomon', 'manual'); e(mb, 20, 'Pizza night', 'eat', -61.5, 'Wife', 'manual');
-      e(mb, 11, 'Hardware store', 'fun', -(31 + k), 'Solomon', 'manual'); e(mb, 8, 'Christmas fund', 'xmas', -100, 'Solomon', 'manual');
+      e(mb, 11, 'Hardware store', 'fun', -(31 + k), 'Solomon', 'manual');
       var x = new Date(Y, Mo - mb, 1); h.reconciliations.push({ month: M$.monthKey(x), status: 'done', file: 'statement.csv', matched: 24, added: 4 });
     }
     h.reconciliations = h.reconciliations.filter(function (r) { return r.month !== M$.monthKey(new Date(Y, Mo - 1, 1)); });
     [[1, 'Mortgage payment', 'mort', -1450, 'Auto-pay', 'matched'], [2, 'Grocery store', 'groc', -118.27, 'Wife', 'matched'], [3, 'Streaming', 'fun', -22.99, 'Auto-pay', 'imported'],
       [4, 'Fuel stop', 'gas', -51.03, 'Solomon', 'matched'], [5, 'TRC paycheck', 'inc', 1300, 'Solomon', 'imported'], [12, 'TRC paycheck', 'inc', 1300, 'Solomon', 'imported'], [6, 'Steakhouse dinner', 'eat', -84.5, 'Solomon', 'manual'],
-      [7, 'Christmas fund', 'xmas', -100, 'Solomon', 'manual'], [8, 'Grocery pickup', 'groc', -142.1, 'Wife', 'matched'], [9, 'Cash from ATM', 'xfer', -100, 'Solomon', 'manual'],
+      [7, 'Toy store', 'xmas', -86.4, 'Solomon', 'manual'], [8, 'Grocery pickup', 'groc', -142.1, 'Wife', 'matched'], [9, 'Cash from ATM', 'xfer', -100, 'Solomon', 'manual'],
       [10, 'Coffee', 'fun', -6.75, 'Wife', 'manual'], [11, 'Farmers market', 'groc', -24, 'Wife', 'manual'], [13, 'Taco night', 'eat', -58, 'Wife', 'manual'],
       [14, 'Online order', null, -61.18, 'Bank', 'review'], [15, 'Paycheck', 'inc', 780, 'Wife', 'imported'], [15, 'Grocery store', 'groc', -86.41, 'Wife', 'matched'],
       [16, 'Fuel stop', 'gas', -48.2, 'Solomon', 'matched']].forEach(function (r) { e(0, r[0], r[1], r[2], r[3], r[4], r[5]); });
@@ -229,16 +231,21 @@
       (DEMO ? '<p class="note">Trial mode. What you add stays on this phone until accounts are switched on.</p>' : '');
   }
   function budget() {
-    var t = today(), s = M$.monthSummary(hh(), t), saves = H.recurring.filter(function (r) { return M$.savesUp(r) && r.active !== false; });
+    var t = today(), s = M$.monthSummary(hh(), t), saves = H.recurring.filter(function (r) { return M$.savesUp(r) && r.active !== false; }), saveCats = s.cats.filter(function (x) { return x.save; });
     return '<div class="grid3"><div class="card stat"><span>Take-home</span><b class="pos">' + whole(s.expected) + '</b></div><div class="card stat"><span>Planned</span><b>' + whole(s.planned) + '</b></div><div class="card stat"><span>Unplanned</span><b>' + whole(s.expected - s.planned - s.setAside) + '</b></div></div>' +
       '<div class="sec"><h2>Categories</h2><button class="link" data-a="cat" data-v="">' + ic('plus', 'width:18px;height:18px') + 'Add</button></div>' +
-      '<div class="card">' + (s.cats.length ? s.cats.map(function (x) {
-        var c = x.cat, left = c.mode === 'save' ? whole((+c.saved || 0) + x.spent) + ' saved' : x.over ? whole(x.spent - x.budget) + ' over' : Math.abs(x.left) < 0.5 ? 'Paid' : whole(x.left) + ' left';
+      '<div class="card">' + (s.cats.filter(function (x) { return !x.save; }).length ? s.cats.filter(function (x) { return !x.save; }).map(function (x) {
+        var c = x.cat, left = x.over ? whole(x.spent - x.budget) + ' over' : Math.abs(x.left) < 0.5 ? 'Paid' : whole(x.left) + ' left';
         return '<button class="row col" data-a="cat" data-v="' + esc(c.id) + '"><div class="spread" style="margin:0"><b>' + esc(c.name) + '</b><span class="' + (x.over ? 'neg' : 'mu') + '" style="font-weight:600;font-size:14px;display:flex;gap:4px;align-items:center">' + left + ic('chev', 'width:16px;height:16px') + '</span></div>' +
           '<div class="track"><div class="fill' + (x.over ? ' over' : '') + '" style="width:' + x.pct + '%"></div></div><div class="spread sm"><span>' + (c.mode === 'formula' ? '<i class="fx">fx</i> ' : '') + esc(M$.ruleText(c)) + '</span><span class="nw">' + whole(x.spent) + ' of ' + whole(x.budget) + '</span></div></button>';
       }).join('') : '<p class="empty">No categories yet. Add your first one.</p>') + '</div>' +
       (s.uncategorized ? '<button class="card row" data-a="filter-review"><div class="ico warn">' + ic('tag') + '</div><div class="t"><b>' + whole(s.uncategorized) + ' needs a category</b><span>Tap to sort it</span></div>' + ic('chev', 'color:var(--mu)') + '</button>' : '') +
-      (saves.length ? '<div class="sec"><h2>Saving up for bills <span class="nt">· ' + whole(s.setAside) + ' a month</span></h2></div><div class="card">' + saves.map(function (r) {
+      (saves.length + saveCats.length ? '<div class="sec"><h2>Saving up <span class="nt">· ' + whole(s.setAside + saveCats.reduce(function (a, x) { return a + x.budget; }, 0)) + ' a month</span></h2><button class="link" data-a="newsave">' + ic('plus', 'width:18px;height:18px') + 'Add</button></div><div class="card">' + saveCats.map(function (x) {
+        var c = x.cat, f = M$.catFund(c, H.entries, t), pct = f.goal ? Math.min(100, Math.max(0, f.saved) / f.goal * 100) : 0;
+        return '<button class="row col" data-a="cat" data-v="' + esc(c.id) + '"><div class="spread" style="margin:0"><b>' + esc(c.name) + '</b><span class="mu" style="font-weight:600;font-size:14px">' + whole(f.saved) + ' of ' + whole(f.goal) + '</span></div><div class="track"><div class="fill" style="width:' + pct + '%"></div></div>' +
+          '<div class="spread sm"><span>Setting aside ' + whole(+c.amount || 0) + '/mo · ' + ({ once: 'once', quarterly: 'every 3 months', semiannual: 'every 6 months', yearly: 'every year' }[c.every || 'yearly']) + '</span><span class="nw">' + (f.due ? dshort(f.due) : '') + '</span></div>' +
+          (f.due ? (f.short ? '<span class="tag tg-review" style="align-self:flex-start">' + whole(f.short) + ' short' + (f.monthsLeft ? ' by then · set aside ' + whole(f.suggest) + '/mo' : ' for ' + dshort(f.due)) + '</span>' : '<span class="tag tg-matched" style="align-self:flex-start">On track</span>') : '') + (x.actual ? '<span class="lab" style="font-weight:500">' + whole(x.actual) + ' spent from it this month</span>' : '') + '</button>';
+      }).join('') + saves.map(function (r) {
         var f = M$.fund(r, H.entries, t), pct = f.expect ? Math.min(100, Math.max(0, f.saved) / f.expect * 100) : 0;
         return '<button class="row col" data-a="rec" data-v="' + esc(r.id) + '"><div class="spread" style="margin:0"><b>' + esc(r.name) + '</b><span class="mu" style="font-weight:600;font-size:14px">' + whole(f.saved) + ' of ~' + whole(f.expect) + '</span></div><div class="track"><div class="fill" style="width:' + pct + '%"></div></div>' +
           '<div class="spread sm"><span>Setting aside ' + whole(+r.set_aside || 0) + '/mo · ' + M$.EVERY[r.every].toLowerCase() + '</span><span class="nw">' + (f.due ? 'due ' + dshort(f.due) : '') + '</span></div>' +
@@ -364,6 +371,7 @@
   }
   var HELP = [
     ['Log an expense in two taps', 'On Home, tap a Quick log chip, type the amount and tap Save. Use "Log expense or income" for anything else. Tap any entry later to change or delete it.'],
+    ['Save up for Christmas or birthdays', 'Budget > Saving Up > Add. Type what it costs, how often it comes and the next date. Ch-Ching shows how much to set aside each month; tap Use to take its number. Log the gifts in that category when the time comes: they come out of what you saved, not that month\u2019s budget.'],
     ['Set a budget with a formula', 'On the Budget tab, tap a category and pick Formula. Tap values like Take-home pay and math like × to build it, then a number as a % or $. The result updates as you go.'],
     ['Do the monthly statement check', 'Early each month, download last month\u2019s transactions from online banking as CSV. Tap Import, choose the file, pick categories for anything new, and finish. The month is marked done.'],
     ['See next month before it happens', 'Tap "Project next month" on Home. It counts your recurring paychecks and bills exactly, and estimates the rest from this month\u2019s pace or your 3-month average.'],
@@ -461,11 +469,11 @@
   }
   function ovCat() {
     var c = UI.ce, ctx = M$.context(hh(), c.id ? c : null, today()), v = c.mode === 'formula' ? M$.evalFormula(c.f, ctx) : null;
-    return panel({ title: c.id ? esc(c.name || 'Category') : 'New Category', body:
+    return panel({ title: c.id ? esc(c.name || 'Category') : c.mode === 'save' ? 'New Savings Goal' : 'New Category', body:
       '<label class="fld"><span class="lab">Name</span><input id="c-name" value="' + esc(c.name) + '" placeholder="For example, Kids or Date night"></label>' +
       '<div><div class="lab" style="margin-bottom:8px">How the budget is set</div><div class="seg">' + [['fixed', 'Fixed'], ['formula', 'Formula'], ['save', 'Save up']].map(function (x) { return '<button class="' + (c.mode === x[0] ? 'on' : '') + '" data-a="cmode" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
       (c.mode === 'fixed' ? '<label class="fld"><span class="lab">Each month</span><input id="c-amt" inputmode="decimal" value="' + esc(c.amount || '') + '" placeholder="$0"></label>' : '') +
-      (c.mode === 'save' ? '<div class="grid2"><label class="fld"><span class="lab">Save each month</span><input id="c-amt" inputmode="decimal" value="' + esc(c.amount || '') + '"></label><label class="fld"><span class="lab">Goal</span><input id="c-goal" inputmode="decimal" value="' + esc(c.goal || '') + '"></label></div><label class="fld"><span class="lab">Saved so far</span><input id="c-saved" inputmode="decimal" value="' + esc(c.saved || '') + '"></label>' : '') +
+      (c.mode === 'save' ? saveCat(c) : '') +
       (c.mode === 'formula' ? '<div class="card pad stack"><div class="spread" style="margin:0"><h2>Formula</h2><span style="display:flex;gap:4px"><button class="chip" data-a="fundo"' + (c.f.length ? '' : ' disabled') + '>Undo</button><button class="chip" data-a="fclear">Clear</button></span></div>' +
         '<div class="fbox">' + (c.f.length ? c.f.map(function (t) { return '<span class="tok' + (t[0] === 'o' ? '' : ' v') + '">' + esc(M$.tokenText(t)) + '</span>'; }).join('') : '<span class="lab" style="font-weight:500">Tap pieces below to build it</span>') + '</div>' +
         '<div class="spread" style="margin:0"><span class="lab">This month it comes to</span><b style="font-size:26px;color:' + (v == null ? 'var(--bad)' : 'var(--ac)') + '">' + (v == null ? (c.f.length ? 'Not finished' : '—') : money(v, true)) + '</b></div>' +
@@ -475,6 +483,23 @@
         '<p class="note" style="text-align:left;margin:0">Ideas: (Take-home pay − Bills total) × 5% for fun money. Avg of 3 months for utilities. $50 × 6 for gifts.</p>' : '') +
       '<div class="card">' + toggleRow('ctog', 'roll', 'Carry leftover to next month', 'Unspent money stays in this category', c.roll) + toggleRow('ctog', 'warn', 'Warn us at 80%', 'Both phones get a heads up', c.warn) + '</div>' +
       '', foot: saveBar('<button class="btn p" data-a="savecat">Save</button>', c.id ? '<button class="btn d" data-a="delcat">Delete</button>' : '') });
+  }
+  // Saving up in a category: what it costs, how often, the next date, what's saved, and what to set aside a month.
+  function saveCat(c) {
+    var t = today();
+    if (c.saved_now == null) { var sv = c.id ? M$.catFund(H.categories.find(function (x) { return x.id === c.id; }) || c, H.entries, t).saved : ''; c.saved_now = sv === '' ? '' : (sv % 1 ? sv.toFixed(2) : String(sv)); }
+    var probe = Object.assign({}, c, { saved: num(c.saved_now) || 0, saved_as_of: M$.ymd(t) }), f = M$.catFund(probe, H.entries, t);
+    var every = c.every || 'yearly', amt = +c.amount || 0;
+    var line = !f.goal ? 'Type what it costs to see how much to set aside.' : f.due ?
+      (f.monthsLeft ? f.monthsLeft + (f.monthsLeft === 1 ? ' month' : ' months') + ' until ' + f.due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '. ' : 'It\u2019s this month. ') +
+        (amt ? 'Setting aside ' + money(amt) + ' a month, you\u2019ll have ' + money(f.willHave) + (f.short ? ', ' + money(f.short) + ' short.' : ', enough to cover it.') : 'Set aside ' + money(f.suggest) + ' a month to have it all by then.') :
+      'Add the date to get the exact monthly amount. Spread evenly, it\u2019s about ' + money(f.even) + ' a month.';
+    return '<div class="card pad stack"><h2>Saving Up</h2><p class="mu" style="margin:0;font-size:14px">For things that don\u2019t come every month, like Christmas or birthdays. A little is set aside each month, and spending here comes out of what\u2019s saved, not that month\u2019s budget.</p>' +
+      '<div class="grid2"><label class="fld"><span class="lab">It costs about</span><input id="c-goal" inputmode="decimal" value="' + esc(c.goal || '') + '" placeholder="$1,200"></label><label class="fld"><span class="lab">How often</span><select id="c-every">' + [['yearly', 'Every year'], ['semiannual', 'Every 6 months'], ['quarterly', 'Every 3 months'], ['once', 'Just once']].map(function (o) { return '<option value="' + o[0] + '"' + (every === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="grid2"><label class="fld"><span class="lab">Next date</span><input id="c-due" type="date" value="' + esc(c.due || '') + '"></label><label class="fld"><span class="lab">Saved so far</span><input id="c-saved" inputmode="decimal" value="' + esc(c.saved_now) + '" placeholder="$0"></label></div>' +
+      '<label class="fld"><span class="lab">Set aside each month</span><input id="c-amt" inputmode="decimal" value="' + esc(c.amount || '') + '" placeholder="' + (f.suggest ? '$' + f.suggest : '$0') + '"></label>' +
+      (f.suggest && f.suggest !== amt ? '<button class="chip" style="align-self:flex-start" data-a="csuggest" data-v="' + f.suggest + '">Use ' + money(f.suggest) + ' a month</button>' : '') +
+      '<p class="mu" style="margin:0;font-size:14px">' + line + '</p></div>';
   }
   function ovProj() {
     var t = today(), p = M$.project(hh(), t, UI.proj, 1), cur = M$.monthSummary(hh(), t);
@@ -550,7 +575,11 @@
   function set(o) { Object.assign(UI, o); render(); }
   var val = function (id) { var e = document.getElementById(id); return e ? e.value : null; };
   function readDraft() { var d = UI.draft; if (!d || val('d-amt') == null) return; d.amt = val('d-amt'); d.name = val('d-name'); d.date = val('d-date'); d.who = val('d-who'); d.note = val('d-note'); }
-  function readCat() { var c = UI.ce; if (!c || val('c-name') == null) return; c.name = val('c-name'); if (val('c-amt') != null) c.amount = num(val('c-amt')) || 0; if (val('c-goal') != null) c.goal = num(val('c-goal')) || 0; if (val('c-saved') != null) c.saved = num(val('c-saved')) || 0; }
+  function readCat() {
+    var c = UI.ce; if (!c || val('c-name') == null) return; c.name = val('c-name');
+    if (val('c-amt') != null) c.amount = num(val('c-amt')) || 0; if (val('c-goal') != null) c.goal = num(val('c-goal')) || 0;
+    if (val('c-every') != null) c.every = val('c-every'); if (val('c-due') != null) c.due = val('c-due') || null; if (val('c-saved') != null) c.saved_now = val('c-saved');
+  }
   function readRec() {
     var r = UI.rec; if (!r || val('r-name') == null) return;
     var due = recDue(r); // the window dates were shown for the due date before this edit
@@ -624,7 +653,9 @@
       UI.ce = c ? JSON.parse(JSON.stringify(c)) : { id: '', name: '', mode: 'fixed', amount: '', goal: 0, saved: 0, f: [], roll: false, warn: true, sort: H.categories.length };
       if (!UI.ce.f) UI.ce.f = []; set({ ov: 'cat' });
     },
-    cmode: function (v) { readCat(); UI.ce.mode = v; render(); },
+    cmode: function (v) { readCat(); UI.ce.mode = v; if (v === 'save' && !UI.ce.every) UI.ce.every = 'yearly'; render(); },
+    newsave: function () { A.cat(''); UI.ce.mode = 'save'; UI.ce.every = 'yearly'; render(); },
+    csuggest: function (v) { readCat(); UI.ce.amount = +v; render(); },
     ftok: function (v) { readCat(); var p = v.split('|'); UI.ce.f.push([p[0], p[1]]); render(); },
     fnum: function (v) { readCat(); var n = num(String(val('c-num') || '').replace('%', '')); if (isNaN(n)) { toast('Type a number first'); return; } UI.ce.f.push(['n', n, v]); render(); },
     fundo: function () { readCat(); UI.ce.f.pop(); render(); }, fclear: function () { readCat(); UI.ce.f = []; render(); },
@@ -634,6 +665,8 @@
       if (!c.name.trim()) { toast('Give the category a name'); return; }
       if (c.mode === 'formula' && M$.evalFormula(c.f, M$.context(hh(), null, today())) == null) { toast('Finish the formula first'); return; }
       if (!c.id) c.id = uid('c');
+      if (c.mode === 'save') { if (c.saved_now != null) { c.saved = num(c.saved_now) || 0; c.saved_as_of = M$.ymd(today()); } if (!c.every) c.every = 'yearly'; }
+      delete c.saved_now;
       put('categories', c);
       if (UI.returnTo === 'add' && UI.draft) UI.draft.cat = c.id;
       var r = back(); UI.returnTo = null; UI.ce = null; UI.ov = r; toast('Saved ' + c.name);

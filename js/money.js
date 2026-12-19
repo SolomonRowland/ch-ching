@@ -4,7 +4,11 @@
 //   categories  each has a monthly budget set one of three ways:
 //                 fixed    a set amount              { mode:'fixed', amount }
 //                 formula  built from tokens         { mode:'formula', f:[['v','take'],['o','×'],['n',12,'%']] }
-//                 save     a sinking fund            { mode:'save', amount, goal, saved }
+//                 save     saving up for something that doesn't come every month (Christmas, birthdays):
+//                          { mode:'save', goal (what it costs each time), every (once | quarterly | semiannual | yearly),
+//                            due (next date, 'YYYY-MM-DD', optional), saved (saved as of saved_as_of), amount (set aside a month) }
+//                          The set-aside counts against the budget every month. What's spent in the category comes
+//                          out of the saved-up money, not that month's budget, so the big month is no shock.
 //   entries     one row per expense (negative amt) or income (positive amt), dated 'YYYY-MM-DD'.
 //               cat 'inc' is income; cat null means it still needs a category.
 //   recurring   income and bills that repeat: { amt, every, day, start, acct, auto, ... }
@@ -108,6 +112,30 @@
       saved: saved, due: due, expect: expect, monthsLeft: monthsLeft, willHave: willHave, short: round2(Math.max(0, expect - willHave)),
       suggest: monthsLeft ? Math.ceil(Math.max(0, expect - saved) / monthsLeft) : round2(Math.max(0, expect - saved)),
       even: Math.ceil(expect / (CYCLE_MONTHS[r.every] || 1))
+    };
+  }
+
+  // ---------- saving up in a category (Christmas, birthdays) ----------
+  var SAVE_EVERY = { once: 0, quarterly: 3, semiannual: 6, yearly: 12 };
+  // The next date it happens, rolled forward a cycle at a time once a date has passed. Null when no date is set.
+  function catDue(c, today) {
+    if (!c.due) return null;
+    var d = parse(c.due), k = SAVE_EVERY[c.every || 'yearly'];
+    if (k) { var n = 0; while (d < today && n++ < 400) { var x = parse(c.due); d = new Date(x.getFullYear(), x.getMonth() + k * n, Math.min(x.getDate(), daysIn(x.getFullYear(), x.getMonth() + k * n))); } }
+    return d;
+  }
+  // Saved so far = saved as of saved_as_of + the set-aside on the 1st of every month since, less what was spent in it since.
+  function catFund(c, entries, today) {
+    var asOf = c.saved_as_of ? parse(c.saved_as_of) : today, months = 0, per = +c.amount || 0, goal = +c.goal || 0;
+    for (var m = addMonths(asOf, 1); m <= today; m = addMonths(m, 1)) months++;
+    var spent = entries.filter(function (e) { return e.cat === c.id && e.amt < 0 && !e.fund && parse(e.date) >= asOf; }).reduce(function (a, e) { return a - e.amt; }, 0);
+    var saved = round2((+c.saved || 0) + months * per - spent), due = catDue(c, today), k = SAVE_EVERY[c.every || 'yearly'];
+    var monthsLeft = 0; if (due) for (var x = addMonths(today, 1); x <= due; x = addMonths(x, 1)) monthsLeft++;
+    var willHave = round2(saved + monthsLeft * per);
+    return {
+      saved: saved, goal: goal, due: due, monthsLeft: monthsLeft, willHave: willHave, short: due ? round2(Math.max(0, goal - willHave)) : 0,
+      suggest: due ? (monthsLeft ? Math.ceil(Math.max(0, goal - saved) / monthsLeft) : 0) : (k ? Math.ceil(goal / k) : 0),
+      even: k ? Math.ceil(goal / k) : 0
     };
   }
 
@@ -217,17 +245,20 @@
   }
   function ruleText(cat) {
     if (cat.mode === 'fixed') return 'Fixed $' + (+cat.amount || 0).toLocaleString('en-US') + ' a month';
-    if (cat.mode === 'save') return 'Saving $' + (+cat.amount || 0).toLocaleString('en-US') + '/mo toward $' + (+cat.goal || 0).toLocaleString('en-US');
+    if (cat.mode === 'save') return 'Setting aside $' + (+cat.amount || 0).toLocaleString('en-US') + '/mo for $' + (+cat.goal || 0).toLocaleString('en-US') + ' ' + ({ once: 'once', quarterly: 'every 3 months', semiannual: 'every 6 months', yearly: 'a year' }[cat.every || 'yearly']);
     return (cat.f || []).map(tokenText).join(' ');
   }
   function monthSummary(h, on) {
     var y = on.getFullYear(), m = on.getMonth(), spent = spentBy(h.entries, y, m);
     var cats = h.categories.map(function (c) {
       var b = budgetOf(h, c, on), s = round2(spent[c.id] || 0);
+      // Saving up: the month uses its set-aside; what's actually spent comes out of the saved-up money.
+      if (c.mode === 'save') return { cat: c, budget: b, spent: b, actual: s, left: 0, over: false, pct: 100, save: true };
       return { cat: c, budget: b, spent: s, left: round2(b - s), over: s > b + 0.005, pct: b ? Math.min(100, s / b * 100) : (s ? 100 : 0) };
     });
+    var saveIds = {}; h.categories.forEach(function (c) { if (c.mode === 'save') saveIds[c.id] = 1; });
     var planned = round2(cats.reduce(function (a, c) { return a + c.budget; }, 0));
-    var totalSpent = round2(Object.keys(spent).reduce(function (a, k) { return a + spent[k]; }, 0));
+    var totalSpent = round2(Object.keys(spent).reduce(function (a, k) { return a + (saveIds[k] ? 0 : spent[k]); }, 0) + cats.reduce(function (a, c) { return a + (c.save ? c.budget : 0); }, 0));
     return { cats: cats, planned: planned, spent: totalSpent, left: round2(planned - totalSpent), income: round2(incomeIn(h.entries, y, m)), expected: expectedIncome(h.recurring), setAside: setAsideTotal(h.recurring), uncategorized: round2(spent._ || 0) };
   }
 
@@ -388,6 +419,13 @@
       if (!h.reconciliations.some(function (r) { return r.month === lk && r.status === 'done'; })) out.push({ kind: 'reconcile', title: MONL[last.getMonth()] + ' statement check', body: 'Import the statement so every entry is matched to the bank.', key: 'reconcile:' + lk + ':' + ymd(today) });
     }
     if (prefs.plans) {
+      // Saving up for Christmas, birthdays: once a month while behind, and two weeks before the date.
+      h.categories.forEach(function (c) {
+        if (c.mode !== 'save') return;
+        var f = catFund(c, h.entries, today); if (!f.due) return;
+        if (f.short && today.getDate() === 1) out.push({ kind: 'plan', title: c.name + ' is ' + dollars(f.short) + ' short', body: 'By ' + shortDate(f.due) + ' at this rate. Setting aside ' + dollars(f.suggest) + ' a month would cover it.', key: 'save:' + c.id + ':' + mk });
+        if (Math.round((f.due - today) / 864e5) === 14) out.push({ kind: 'plan', title: c.name + ' is in 2 weeks', body: dollars(f.saved) + ' saved' + (f.saved < f.goal ? ' of ' + dollars(f.goal) + '.' : '. You\u2019re ready.'), key: 'save2w:' + c.id + ':' + ymd(f.due) });
+      });
       h.plans.forEach(function (p) {
         var a = afford(h, p, today);
         if (!a.ok && a.months > 0) out.push({ kind: 'plan', title: p.name + ' is ' + dollars(a.short) + ' short', body: 'At this rate. Setting aside ' + dollars(a.perMonth) + ' a month would cover it.', key: 'plan:' + p.id + ':' + mk });
@@ -399,7 +437,7 @@
   var api = {
     pad: pad, ymd: ymd, parse: parse, daysIn: daysIn, monthKey: monthKey, addMonths: addMonths, round2: round2,
     EVERY: EVERY, CYCLE_MONTHS: CYCLE_MONTHS, occurrences: occurrences, addDays: addDays, recId: recId, savesUp: savesUp, isAuto: isAuto, setAsideTotal: setAsideTotal,
-    balances: balances, openingFor: openingFor, fund: fund, nextDue: nextDue, billsToPay: billsToPay, autoPost: autoPost, notices: notices, nextDate: nextDate, monthlyAmount: monthlyAmount,
+    balances: balances, openingFor: openingFor, fund: fund, catFund: catFund, catDue: catDue, SAVE_EVERY: SAVE_EVERY, nextDue: nextDue, billsToPay: billsToPay, autoPost: autoPost, notices: notices, nextDate: nextDate, monthlyAmount: monthlyAmount,
     VARS: VARS, tokenText: tokenText, evalFormula: evalFormula, context: context, budgetOf: budgetOf, ruleText: ruleText,
     expectedIncome: expectedIncome, billsTotal: billsTotal, monthSummary: monthSummary, spentBy: spentBy,
     project: project, afford: afford, report: report, parseCSV: parseCSV, reconcile: reconcile
