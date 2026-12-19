@@ -146,3 +146,11 @@ h1,h2,.sec h2{text-transform:capitalize}.brand h1,.wordmark,h2 .nt{text-transfor
 header{padding-top:calc(12px + env(safe-area-inset-top,0px) + min(28px,env(safe-area-inset-top,0px)))}
 .ov:not(.sheet) .ph{padding-top:calc(10px + env(safe-area-inset-top,0px) + min(28px,env(safe-area-inset-top,0px)))}
 .login{padding-top:calc(32px + env(safe-area-inset-top,0px) + min(28px,env(safe-area-inset-top,0px)))}
+/* iPhone Safari draws date fields and drop-downs at their own natural width and ignores the column they sit in,
+   so a date could run over the field beside it. These keep every field inside its own box. */
+.fld{min-width:0}.grid2>*,.grid3>*{min-width:0}
+.fld input,.fld select{max-width:100%;-webkit-appearance:none;appearance:none}
+.fld select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235E636A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/18px;padding-right:38px;text-overflow:ellipsis}
+.fld input[type=date]{display:flex;align-items:center;min-width:0;width:100%;line-height:normal}
+.fld input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+.fld input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
