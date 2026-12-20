@@ -1,8 +1,9 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.3.0';
+  var APP_VERSION = '1.3.1';
   var WHATS_NEW = [
+    ['1.3.1', ['Updates install themselves when you open the app. No need to pull down or tap Update']],
     ['1.3.0', ['Saving up for Christmas, birthdays and anything that isn\u2019t monthly: set what it costs, how often and the next date, and Ch-Ching works out how much to set aside each month', 'Spending on it comes out of what you saved, so the big month isn\u2019t a shock', 'Budget > Saving Up shows how far along each one is, with a heads-up if you\u2019re falling short']],
     ['1.2.3', ['Sharp Ch-Ching logo on iPhone', 'Simpler sign-in page: email and password only', 'Date and drop-down fields on iPhone stay in their own space instead of running over the field beside them', 'Logo, search and gear sit a little lower, below the iPhone\u2019s blur at the top']],
     ['1.2.2', ['Accounts are on: sign in, share with your household, and get notifications']],
@@ -603,7 +604,7 @@
       set({ ov: v, sub: null, returnTo: null });
       if (v === 'search') setTimeout(function () { var q = $('#q'); if (q) q.focus(); }, 30);
     },
-    close: function () { var r = back(); UI.returnTo = null; set({ ov: r, ce: null, acct: null, rec: r === 'settings' ? null : UI.rec, confirmDel: false }); },
+    close: function () { var r = back(); UI.returnTo = null; set({ ov: r, ce: null, acct: null, rec: r === 'settings' ? null : UI.rec, confirmDel: false }); autoUpdate(); },
     'close-bg': function (v, e) { if (e.target.classList.contains('ov')) { UI.draft = null; A.close(); } },
     sub: function (v) {
       UI.sub = v || null; UI.confirmDel = false; render();
@@ -916,11 +917,16 @@
       });
     }).catch(function (e) { if (!H) { UI.screen = 'login'; UI.auth = { mode: 'signin', msg: e.message, err: true }; } toast('Offline. Showing what was saved on this phone.'); render(); });
   }
+  // A new version installs itself when the app opens or comes back to the front, unless a form is open
+  // (then it waits until the form closes, so nothing typed is lost). Once per version, so it can never loop.
+  function autoUpdate() {
+    if (!UI.latest || UI.ov || UI.screen === 'loading') return;
+    var k = 'chching-auto-' + UI.latest; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { /* private mode */ }
+    toast('Updating to ' + UI.latest + '…'); updateNow();
+  }
   function checkVersion() {
-    fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
-      var a = String(v.version).split('.').map(Number), b = APP_VERSION.split('.').map(Number);
-      var newer = a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])));
-      UI.latest = newer ? v.version : null; render();
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+      UI.latest = newer(v.version) ? v.version : null; render(); autoUpdate();
     }).catch(function () { /* offline */ });
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { /* not available */ });
