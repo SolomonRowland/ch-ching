@@ -27,12 +27,18 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=fclear]'); await tap('[data-a=ftok][data-v="v|take"]'); await tap('[data-a=ftok][data-v="o|×"]'); await p.fill('#c-num', '3'); await tap('[data-a=fnum][data-v="%"]'); await tap('[data-a=savecat]');
   await shot('after-formula'); await tap('[data-a=rec][data-v=""]'); await shot('rec-form'); await p.fill('#r-name', 'Gym'); await p.fill('#r-amt', '40'); await tap('[data-a=saverec]'); await expect('Gym');
   // Save-up bills and pay windows.
-  await expect('Saving up for bills'); await expect('Waterman city bill'); await shot('budget-saveup');
+  await expect('Saving up'); await expect('Christmas'); await expect('spent from it this month'); await expect('Waterman city bill'); await shot('budget-saveup');
   await tap('[data-a=rec][data-v=r8]'); await expect('Save up for it'); await expect('Saved for it so far'); await shot('rec-saveup');
   await p.fill('#r-aside', '28'); await tap('[data-a=saverec]'); await expect('Setting aside $28/mo');
   await tap('[data-a=rec][data-v=r7]'); await expect('Pay window'); await expect('Earliest I can pay'); await shot('rec-paywindow'); await tap('[data-a=close]');
   await tap('[data-a=rec][data-v=""]'); await p.fill('#r-name', 'Trash pickup'); await p.fill('#r-amt', '90'); await p.selectOption('#r-every', 'quarterly');
   await tap('[data-a=rauto][data-v=me]'); await tap('[data-a=rsave]'); await expect('is about $30 a month'); await tap('[data-a=saverec]'); await expect('Trash pickup');
+  // Saving up in a category: Christmas from the sample, then a new one from scratch.
+  await tap('[data-a=cat][data-v=xmas]'); await expect('It costs about'); await expect('Next date'); await shot('save-christmas'); await tap('[data-a=close]');
+  await tap('[data-a=newsave]'); await p.fill('#c-name', 'Anniversary'); await p.fill('#c-goal', '600'); await p.selectOption('#c-every', 'yearly');
+  { const n = new Date(); n.setMonth(n.getMonth() + 6); await p.fill('#c-due', n.toISOString().slice(0, 10)); }
+  await p.fill('#c-saved', '0'); await p.fill('#c-amt', ''); await p.click('#c-name'); await tap('[data-a=cmode][data-v=save]'); await expect('Use $'); await tap('[data-a=csuggest]'); await expect('enough to cover it');
+  await shot('save-new'); await tap('[data-a=savecat]'); await expect('Anniversary'); await expect('On track');
   // Accounts, bills to pay, moving money.
   await tap('[data-a=tab][data-v=home]'); await expect('Bills to pay'); await expect('Electric and gas'); await expect('Accounts ·');
   await p.evaluate(() => document.querySelector('main').scrollTo(0, 420)); await shot('home-bills-accounts');

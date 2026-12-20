@@ -158,3 +158,30 @@ test('save-up bill: set aside monthly, pay from the fund, not the budget', () =>
   assert.strictEqual(M.project(h, d('2026-04-15'), 'avg3', 1).spend, 25, 'projection counts the set-aside, not the bill');
   assert.strictEqual(M.context(h, null, d('2026-04-15')).bills, 25);
 });
+
+test('saving up for Christmas: set aside monthly, spend from what is saved', () => {
+  const xmas = { id: 'x', name: 'Christmas', mode: 'save', goal: 1200, amount: 100, every: 'yearly', due: '2026-12-25', saved: 300, saved_as_of: '2026-03-10' };
+  // Apr 1 .. Jun 1 = 3 set-asides; nothing spent yet.
+  let f = M.catFund(xmas, [], d('2026-06-15'));
+  assert.strictEqual(f.saved, 600);
+  assert.strictEqual(f.monthsLeft, 6, 'Jul 1 .. Dec 1');
+  assert.strictEqual(f.willHave, 1200); assert.strictEqual(f.short, 0);
+  assert.strictEqual(f.suggest, 100);
+  // Spending in December comes out of the fund, not December's budget.
+  const gifts = [{ id: 'g', date: '2026-12-20', cat: 'x', amt: -700 }, { id: 'f', date: '2026-12-05', cat: 'food', amt: -50 }];
+  f = M.catFund(xmas, gifts, d('2026-12-21'));
+  assert.strictEqual(f.saved, 1200 - 700);
+  const h = { categories: [xmas, { id: 'food', name: 'Food', mode: 'fixed', amount: 400 }], entries: gifts, recurring: [] };
+  const s = M.monthSummary(h, d('2026-12-21'));
+  const c = s.cats.find((x) => x.cat.id === 'x');
+  assert.strictEqual(c.spent, 100, 'December uses only its $100 set-aside'); assert.strictEqual(c.actual, 700); assert.strictEqual(c.over, false);
+  assert.strictEqual(s.spent, 150, 'food 50 + Christmas set-aside 100');
+  // After Christmas the date rolls to next year.
+  assert.strictEqual(M.ymd(M.catDue(xmas, d('2026-12-26'))), '2027-12-25');
+  // Behind: suggest what covers it.
+  const late = Object.assign({}, xmas, { saved: 0, saved_as_of: '2026-09-15', amount: 50 });
+  f = M.catFund(late, [], d('2026-09-15'));
+  assert.strictEqual(f.monthsLeft, 3); assert.strictEqual(f.willHave, 150); assert.strictEqual(f.short, 1050); assert.strictEqual(f.suggest, 400);
+  // No date: spread evenly over the cycle.
+  assert.strictEqual(M.catFund({ id: 'b', goal: 300, every: 'yearly' }, [], d('2026-01-10')).suggest, 25);
+});

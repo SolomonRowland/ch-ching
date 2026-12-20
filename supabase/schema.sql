@@ -57,6 +57,12 @@ create table if not exists public.categories (
   primary key (household_id, id)
 );
 
+-- Saving up in a category (Christmas, birthdays): how often, the next date, and when `saved` was last set.
+-- Added in 1.3.0. Safe to run again on a database made before then.
+alter table public.categories add column if not exists every text not null default 'yearly';
+alter table public.categories add column if not exists due date;
+alter table public.categories add column if not exists saved_as_of date;
+
 -- Where money sits: checking, savings, investments, cash in the safe. Balance = opening + its entries.
 create table if not exists public.accounts (
   household_id uuid not null references public.households on delete cascade,
