@@ -1,8 +1,11 @@
 // Ch-Ching screens and taps. Draws the current screen from H (the household's data) and UI (what's on screen).
 (function () {
   'use strict';
-  var APP_VERSION = '1.3.1';
+  var APP_VERSION = '1.4.0';
+  var POLICY_VERSION = '1.0'; // matches privacy.html and current_policy_version() in supabase/schema.sql
+  var CONTACT = 'chching@roveloper.com';
   var WHATS_NEW = [
+    ['1.4.0', ['A Privacy Policy, and a checkbox to agree to it when you create an account. If the policy changes, you are asked again', 'Settings > Privacy And Your Data: read the policy, see when you agreed, and download all your data', 'If a change ever fails to save, a card tells you and lets you try again, instead of it quietly disappearing', 'Leave the household, or delete it and everything in it. When the last person deletes their account, the household goes too', 'Forms take keyboard and screen reader focus when they open']],
     ['1.3.1', ['Updates install themselves when you open the app. No need to pull down or tap Update']],
     ['1.3.0', ['Saving up for Christmas, birthdays and anything that isn\u2019t monthly: set what it costs, how often and the next date, and Ch-Ching works out how much to set aside each month', 'Spending on it comes out of what you saved, so the big month isn\u2019t a shock', 'Budget > Saving Up shows how far along each one is, with a heads-up if you\u2019re falling short']],
     ['1.2.3', ['Sharp Ch-Ching logo on iPhone', 'Simpler sign-in page: email and password only', 'Date and drop-down fields on iPhone stay in their own space instead of running over the field beside them', 'Logo, search and gear sit a little lower, below the iPhone\u2019s blur at the top']],
@@ -285,10 +288,26 @@
       (m === 'signup' ? '<label class="fld"><span class="lab">Your first name</span><input id="au-name" autocomplete="given-name" required></label>' : '') +
       (m !== 'newpw' ? '<label class="fld"><span class="lab">Email</span><input id="au-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>' : '') +
       (m !== 'reset' ? '<label class="fld"><span class="lab">' + (m === 'newpw' ? 'New password' : 'Password') + '</span><input id="au-pw" type="password" minlength="8" autocomplete="' + (m === 'signin' ? 'current-password' : 'new-password') + '" required></label>' : '') +
+      (m === 'signup' ? agreeBox('au-agree', 'I am 18 or older and I have read and agree to the ') : '') +
       (a.msg ? '<p class="msg' + (a.err ? ' err' : '') + '" role="status">' + esc(a.msg) + '</p>' : '') +
-      '<button class="btn p" type="submit"' + (a.busy ? ' disabled' : '') + '>' + (a.busy ? 'One moment…' : { signin: 'Sign in', signup: 'Create account', reset: 'Email me a reset link', newpw: 'Save password' }[m]) + '</button>' +
+      '<button class="btn p" type="submit"' + (a.busy || (m === 'signup' && !a.agree) ? ' disabled' : '') + '>' + (a.busy ? 'One moment…' : { signin: 'Sign in', signup: 'Create account', reset: 'Email me a reset link', newpw: 'Save password' }[m]) + '</button>' +
       (m === 'signin' ? '<div class="spread" style="margin:0"><button type="button" class="link" data-a="authmode" data-v="reset">Forgot password?</button><button type="button" class="link" data-a="authmode" data-v="signup">Create an account</button></div>' : '<button type="button" class="link" style="align-self:center" data-a="authmode" data-v="signin">Back to sign in</button>') +
-      '</form><div class="card row" style="align-items:flex-start">' + ic('users', 'color:var(--ac)') + '<p class="mu" style="margin:0;font-size:14px">You and your wife each have your own sign-in. You both see and edit the same household budget, and every entry shows who logged it.</p></div></div>';
+      '</form><div class="card row" style="align-items:flex-start">' + ic('users', 'color:var(--ac)') + '<p class="mu" style="margin:0;font-size:14px">You and your wife each have your own sign-in. You both see and edit the same household budget, and every entry shows who logged it.</p></div>' + policyLink() + '</div>';
+  }
+  function policyLink() { return '<a class="link" style="align-self:center" href="privacy.html">Privacy Policy</a>'; }
+  // The agreement checkbox. It starts unticked, and the button beside it stays off until it is ticked.
+  function agreeBox(id, words) {
+    return '<label class="agree"><input type="checkbox" id="' + id + '"' + (UI.auth.agree ? ' checked' : '') + '><span>' + words + '<a href="privacy.html">Privacy Policy</a> (version ' + POLICY_VERSION + ').</span></label>';
+  }
+  // Shown after sign-in when this person hasn't agreed to the current Privacy Policy. Nothing loads until they do.
+  function consentScreen() {
+    var c = UI.consent || {}, prev = c.agreed && c.agreed.version;
+    return '<div class="login"><div class="brand">' + bigMark() + '<h1>' + (prev ? 'We Updated Our Privacy Policy' : 'Our Privacy Policy') + '</h1><p>' +
+      (prev ? 'You agreed to version ' + esc(prev) + '. Please read version ' + POLICY_VERSION + ' and agree to keep using Ch-Ching.' : 'Before you go on, please read how Ch-Ching handles your information and agree to it.') + '</p></div>' +
+      '<form class="card stack" id="consentf">' + agreeBox('cn-agree', 'I am 18 or older and I have read and agree to the ') +
+      (UI.auth.msg ? '<p class="msg err" role="status">' + esc(UI.auth.msg) + '</p>' : '') +
+      '<button class="btn p" type="submit"' + (UI.auth.agree && !UI.auth.busy ? '' : ' disabled') + '>' + (UI.auth.busy ? 'One moment…' : 'Agree and continue') + '</button></form>' +
+      '<button class="link" style="align-self:center" data-a="signout">Sign out</button></div>';
   }
   // The name, with the logo's cent sign standing in for both C's.
   function cent() { return '<svg class="cent" viewBox="280 196 480 628" aria-hidden="true"><path d="M690 352a212 212 0 1 0 0 320" fill="none" stroke="currentColor" stroke-width="100" stroke-linecap="round"/><path d="M520 214V806" stroke="currentColor" stroke-width="64" stroke-linecap="round"/></svg>'; }
@@ -299,7 +318,7 @@
     return '<div class="login"><div class="brand">' + bigMark() + '<h1>Welcome, ' + esc(me()) + '</h1><p>Start your household budget, or join the one your spouse started.</p></div>' +
       '<form class="card stack" id="hhf"><h2 style="font-size:18px">Start our household</h2><label class="fld"><span class="lab">Household name</span><input id="hh-name" value="Rowland household"></label><button class="btn p" type="submit">Start it</button></form>' +
       '<form class="card stack" id="joinf"><h2 style="font-size:18px">Join with an invite code</h2><label class="fld"><span class="lab">Code from your spouse</span><input id="hh-code" autocapitalize="characters" placeholder="8 letters and numbers"></label><button class="btn s" type="submit">Join</button></form>' +
-      (a.msg ? '<p class="msg' + (a.err ? ' err' : '') + '">' + esc(a.msg) + '</p>' : '') + '<button class="link" style="align-self:center" data-a="signout">Sign out</button></div>';
+      (a.msg ? '<p class="msg' + (a.err ? ' err' : '') + '">' + esc(a.msg) + '</p>' : '') + '<button class="link" style="align-self:center" data-a="signout">Sign out</button>' + policyLink() + '</div>';
   }
 
   // ---------- overlays ----------
@@ -323,14 +342,14 @@
         (tx.length ? '<div class="sec" style="margin-top:14px"><h2>Entries · ' + tx.length + '</h2></div><div class="card" style="margin-top:10px">' + tx.map(function (x) { return txRow(x); }).join('') + '</div>' : '') : '<p class="note" style="margin-top:30px">No matches.</p>') : '<p class="note" style="margin-top:30px">Try a store, a category, an amount or a name.</p>') + '</div>' });
   }
   var SETTINGS = [
-    ['Account', [['profile', 'Profile', 'user'], ['household', 'Household And Sharing', 'users'], ['security', 'Sign-In And Security', 'lock']]],
+    ['Account', [['profile', 'Profile', 'user'], ['household', 'Household And Sharing', 'users'], ['security', 'Sign-In And Security', 'lock'], ['privacy', 'Privacy And Your Data', 'file']]],
     ['Budget Setup', [['accounts', 'Accounts', 'bank'], ['cats', 'Categories And Formulas', 'tag'], ['recurring', 'Recurring Income And Bills', 'repeat'], ['rules', 'Statement Import Rules', 'up'], ['income', 'Income For Formulas', 'income'], ['bank', 'Bank Connection', 'bank']]],
     ['Preferences', [['notify', 'Notifications', 'bell'], ['appearance', 'Appearance', 'brush']]],
     ['Support', [['version', 'App Version', 'down'], ['help', 'Help Center', 'help'], ['new', 'What\u2019s New', 'star']]]
   ];
   function subText(id) {
     return {
-      profile: me() + (DEMO ? '' : ' · ' + (Cloud.user ? Cloud.user.email : '')), household: H.members.length + (H.members.length === 1 ? ' member' : ' members') + ' · invite your spouse', security: 'Password, delete account',
+      profile: me() + (DEMO ? '' : ' · ' + (Cloud.user ? Cloud.user.email : '')), household: H.members.length + (H.members.length === 1 ? ' member' : ' members') + ' · invite your spouse', security: 'Password, delete account', privacy: 'Policy, download your data',
       accounts: (H.accounts || []).length + ' accounts', cats: H.categories.length + ' categories', recurring: H.recurring.length + ' active', rules: H.rules.length + ' rules', income: whole(M$.expectedIncome(H.recurring)) + ' take-home a month', bank: 'Statement import for now',
       notify: unread() ? unread() + ' new' : 'Bills, budgets, monthly check', appearance: ACCENTS[LOOK.accent][0] + (LOOK.plain ? ', plain white' : ', marble'), help: 'How-to guides', new: 'Version ' + APP_VERSION, version: UI.latest ? 'Version ' + UI.latest + ' is ready' : 'Version ' + APP_VERSION + ' · check for updates'
     }[id] || '';
@@ -345,6 +364,48 @@
       (DEMO ? '<div class="grid2"><button class="btn s" data-a="sampledata">Load sample numbers</button><button class="btn s" data-a="reset">Start blank</button></div>' : '') +
       '<p class="note">Ch-Ching ' + APP_VERSION + (DEMO ? ' · demo mode' : ' · signed in as ' + esc(me())) + '</p>' });
   }
+  // Leaving or deleting the household. Deleting asks for the word DELETE so it can't happen by accident.
+  function leavePage() {
+    if (DEMO) return '<div class="card pad"><p class="mu" style="margin:0">Leaving or deleting the household comes with your account.</p></div>';
+    var mine = H.members.find(function (m) { return Cloud.user && m.user_id === Cloud.user.id; }) || {}, alone = H.members.length <= 1;
+    return '<div class="card pad stack"><h2>Leave the household</h2><p class="mu" style="margin:0">' + (alone ? 'You are the only member, so leaving deletes the household and all its data.' : 'You stop seeing this budget. It stays for ' + esc(H.members.filter(function (m) { return m !== mine; }).map(function (m) { return m.name || 'your spouse'; }).join(', ')) + (mine.role === 'owner' ? ', who becomes the owner.' : '.')) + '</p>' +
+      '<button class="btn d" data-a="leavehh">' + (UI.confirmLeave ? 'Tap again to leave' : 'Leave the household') + '</button></div>' +
+      (mine.role === 'owner' ? '<div class="card pad stack"><h2>Delete the household</h2><p class="mu" style="margin:0">Deletes the budget and everything in it for every member: entries, bills, accounts, categories, plans and statement checks. This can\u2019t be undone. Download your data first if you want a copy.</p>' +
+        '<label class="fld"><span class="lab">Type DELETE to confirm</span><input id="delhh-word" autocapitalize="characters" autocomplete="off"></label><button class="btn d" data-a="delhh">Delete the household and all its data</button></div>' : '');
+  }
+  function privacyPage() {
+    var c = UI.consent, ag = c && c.agreed;
+    return '<div class="card pad stack"><h2>Privacy Policy</h2><p class="mu" style="margin:0">' + (DEMO ? 'Version ' + POLICY_VERSION + '.' : ag ? 'You agreed to version ' + esc(ag.version) + ' on ' + esc(new Date(ag.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '.' : 'Version ' + POLICY_VERSION + '.') + '</p>' +
+      '<a class="btn s" href="privacy.html">' + ic('file') + 'Read the Privacy Policy</a></div>' +
+      '<div class="card pad stack"><h2>Download your data</h2><p class="mu" style="margin:0">A copy of everything in your household: entries, bills, accounts, categories, plans, statement checks and notifications. Entries opens in a spreadsheet. Everything is a full backup file.</p>' +
+      '<div class="grid2"><button class="btn s" data-a="export" data-v="csv">' + ic('down') + 'Entries</button><button class="btn s" data-a="export" data-v="json">' + ic('down') + 'Everything</button></div></div>' +
+      '<div class="card"><button class="row" data-a="sub" data-v="security"><div class="ico">' + ic('lock') + '</div><div class="t"><b>Delete my account</b><span>In Sign-In And Security</span></div>' + ic('chev', 'color:var(--mu)') + '</button>' +
+      '<a class="row" href="mailto:' + CONTACT + '?subject=Ch-Ching%20privacy"><div class="ico">' + ic('help') + '</div><div class="t"><b>Questions about your data</b><span>' + CONTACT + '</span></div></a></div>';
+  }
+  // ---------- download your data ----------
+  function exportData(kind) {
+    var stamp = M$.ymd(today()), name, text, type;
+    if (kind === 'csv') {
+      var q = function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var rows = H.entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).map(function (e) {
+        return [e.date, e.name, e.cat === 'xfer' ? 'Move' : e.amt < 0 ? 'Expense' : 'Income', Math.abs(e.amt).toFixed(2), e.cat === 'xfer' && e.to ? 'Move to ' + acctName(e.to) : catName(e.cat), e.acct ? acctName(e.acct) : '', e.who, e.note].map(q).join(',');
+      });
+      text = ['Date,Description,Type,Amount,Category,Account,Who,Note'].concat(rows).join('\r\n'); name = 'ch-ching-entries-' + stamp + '.csv'; type = 'text/csv';
+    } else {
+      var out = { exported_at: new Date().toISOString(), app_version: APP_VERSION, policy_version: POLICY_VERSION, account: DEMO ? null : { email: Cloud.user.email, name: me() } };
+      ['household', 'members', 'accounts', 'categories', 'entries', 'recurring', 'rules', 'plans', 'reconciliations', 'notices'].forEach(function (k) { out[k === 'notices' ? 'notifications' : k] = H[k]; });
+      if (UI.consent && UI.consent.agreed) out.privacy_agreement = UI.consent.agreed;
+      text = JSON.stringify(out, null, 2); name = 'ch-ching-data-' + stamp + '.json'; type = 'application/json';
+    }
+    var file = typeof File === 'function' ? new File([text], name, { type: type }) : null;
+    // On a phone the share sheet saves to Files; elsewhere it downloads.
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) {
+      navigator.share({ files: [file], title: name }).catch(function () { /* closed the sheet */ }); return;
+    }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('Downloaded ' + name);
+  }
   function toggleRow(a, v, title, sub, on) { return '<button class="row" data-a="' + a + '" data-v="' + v + '"><div class="t"><b>' + title + '</b><span>' + sub + '</span></div><span class="tog' + (on ? ' on' : '') + '" role="switch" aria-checked="' + !!on + '"></span></button>'; }
   function subPage(id) {
     var name = SETTINGS.reduce(function (a, s) { return a.concat(s[1]); }, []).find(function (r) { return r[0] === id; })[1], body = '';
@@ -352,8 +413,8 @@
     else if (id === 'profile') body = '<div class="card pad stack"><label class="fld"><span class="lab">Your name</span><input id="pf-name" value="' + esc(me()) + '"' + (DEMO ? ' disabled' : '') + '></label>' + (DEMO ? '<p class="mu" style="margin:0">Profiles come with your account.</p>' : '<p class="mu" style="margin:0">' + esc(Cloud.user.email) + '</p><button class="btn p" data-a="saveprofile">Save</button>') + '</div>';
     else if (id === 'household') body = '<label class="fld"><span class="lab">Household name</span><input id="hh-rename" value="' + esc(H.household.name) + '"></label><button class="btn s" data-a="renamehh">Save name</button>' +
       '<div class="sec"><h2>Members</h2></div><div class="card">' + H.members.map(function (m) { return '<div class="row"><div class="ico">' + ic('user') + '</div><div class="t"><b>' + esc(m.name || 'Member') + '</b><span>' + (m.role === 'owner' ? 'Owner' : 'Member') + '</span></div></div>'; }).join('') + '</div>' +
-      '<div class="card pad stack"><h2>Invite your spouse</h2><p class="mu" style="margin:0">They create their own account, then enter this code. Codes work once and last 14 days.</p>' + (UI.invite ? '<div class="code">' + esc(UI.invite) + '</div><button class="btn s" data-a="copy" data-v="' + esc(UI.invite) + '">Copy code</button>' : '<button class="btn p" data-a="invite">Make an invite code</button>') + '</div>';
-    else if (id === 'security') body = DEMO ? '<div class="card pad"><p class="mu" style="margin:0">Password and account options come with your account.</p></div>' : '<div class="card pad stack"><label class="fld"><span class="lab">New password</span><input id="sec-pw" type="password" minlength="8" autocomplete="new-password"></label><button class="btn p" data-a="newpw">Change password</button></div><div class="card pad stack"><h2>Delete my account</h2><p class="mu" style="margin:0">Removes your sign-in. The household and its data stay for your spouse.</p><button class="btn d" data-a="delacct">' + (UI.confirmDel ? 'Tap again to delete for good' : 'Delete my account') + '</button></div>';
+      '<div class="card pad stack"><h2>Invite your spouse</h2><p class="mu" style="margin:0">They create their own account, then enter this code. Codes work once and last 14 days.</p>' + (UI.invite ? '<div class="code">' + esc(UI.invite) + '</div><button class="btn s" data-a="copy" data-v="' + esc(UI.invite) + '">Copy code</button>' : '<button class="btn p" data-a="invite">Make an invite code</button>') + '</div>' + leavePage();
+    else if (id === 'security') body = DEMO ? '<div class="card pad"><p class="mu" style="margin:0">Password and account options come with your account.</p></div>' : '<div class="card pad stack"><label class="fld"><span class="lab">New password</span><input id="sec-pw" type="password" minlength="8" autocomplete="new-password"></label><button class="btn p" data-a="newpw">Change password</button></div><div class="card pad stack"><h2>Delete my account</h2><p class="mu" style="margin:0">Removes your sign-in and everything that is only yours. If your spouse is still in the household, the budget stays for them. If you are the last one, the household and all its data are deleted too.</p><button class="btn d" data-a="delacct">' + (UI.confirmDel ? 'Tap again to delete for good' : 'Delete my account') + '</button></div>';
     else if (id === 'accounts') { var bl = M$.balances(hh()); body = '<p class="mu" style="margin:0">Where your money sits. Expenses come out of one and income goes into one, so each balance stays current.</p><div class="card">' + (accts().length ? accts().map(function (a) { return acctRow(a, bl[a.id] || 0); }).join('') : '<p class="empty">No accounts yet.</p>') + '</div><button class="btn p" data-a="acct" data-v="">' + ic('plus') + 'Add an account</button>'; }
     else if (id === 'cats') body = '<div class="card">' + sortedCats().map(function (c) { return '<button class="row" data-a="cat" data-v="' + esc(c.id) + '"><div class="t"><b>' + esc(c.name) + '</b><span>' + esc(M$.ruleText(c)) + '</span></div>' + ic('chev', 'color:var(--mu)') + '</button>'; }).join('') + '</div><button class="btn p" data-a="cat" data-v="">' + ic('plus') + 'Add a category</button>';
     else if (id === 'recurring') body = '<div class="card">' + (H.recurring.length ? '' : '<p class="empty">Nothing recurring yet. Add a paycheck or a bill.</p>') + H.recurring.map(function (r) { return '<button class="row" data-a="rec" data-v="' + esc(r.id) + '"><div class="t"><b>' + esc(r.name) + '</b><span>' + M$.EVERY[r.every] + ' · ' + sgn(r.amt, false) + '</span></div>' + ic('chev', 'color:var(--mu)') + '</button>'; }).join('') + '</div><button class="btn p" data-a="rec" data-v="">' + ic('plus') + 'Add income or a bill</button>';
@@ -366,6 +427,7 @@
       '</div><div class="card"><button class="row" data-a="update"><div class="ico">' + ic('repeat') + '</div><div class="t"><b>Reload the app</b><span>Clears the saved copy and loads the newest files. Your numbers stay.</span></div>' + ic('chev', 'color:var(--mu)') + '</button><button class="row" data-a="sub" data-v="new"><div class="ico">' + ic('star') + '</div><div class="t"><b>What\u2019s New</b><span>What changed in each version</span></div>' + ic('chev', 'color:var(--mu)') + '</button></div>' +
       '<p class="note" style="margin:0">You can also pull down on any tab to check.</p>';
     else if (id === 'notify') body = notifyPage();
+    else if (id === 'privacy') body = privacyPage();
     else if (id === 'help') body = '<div class="card">' + HELP.map(function (h, i) { return '<details class="row col"><summary><b>' + h[0] + '</b></summary><p class="mu" style="margin:8px 0 0">' + h[1] + '</p></details>'; }).join('') + '</div>';
     else if (id === 'new') body = WHATS_NEW.map(function (w) { return '<div class="card pad"><b>Version ' + w[0] + '</b><ul class="mu" style="margin:8px 0 0;padding-left:20px">' + w[1].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>'; }).join('');
     return { title: name, back: ['sub', ''], body: body };
@@ -561,16 +623,45 @@
     if (UI.screen === 'loading') app.innerHTML = '<div class="login"><div class="brand">' + bigMark() + '' + wordmark() + '<p>Loading…</p></div></div>';
     else if (UI.screen === 'login') app.innerHTML = login();
     else if (UI.screen === 'setup') app.innerHTML = setup();
-    else app.innerHTML = head() + '<main id="main"><div class="mi">' + { home: home, budget: budget, expenses: expenses, reports: reports }[UI.tab]() + '</div></main>' + navBar();
+    else if (UI.screen === 'consent') app.innerHTML = consentScreen();
+    else app.innerHTML = head() + '<main id="main"><div class="mi">' + syncCard() + { home: home, budget: budget, expenses: expenses, reports: reports }[UI.tab]() + '</div></main>' + navBar();
     if (lastTab === UI.tab && $('main')) $('main').scrollTop = st;
     lastTab = UI.tab;
     var L = $('#layer'), pp = L.querySelector('.pb'), pst = pp ? pp.scrollTop : 0, key = UI.ov + (UI.sub || '');
     L.innerHTML = UI.screen !== 'app' ? '' : ({ search: ovSearch, settings: ovSettings, add: ovAdd, cat: ovCat, import: ovImport, proj: ovProj, plan: ovPlan, rec: ovRec, acct: ovAcct }[UI.ov] || function () { return ''; })();
     if (key === lastOv && L.querySelector('.pb')) L.querySelector('.pb').scrollTop = pst;
+    focusDialog(key !== lastOv);
     lastOv = key;
     if (UI.toast) L.insertAdjacentHTML('beforeend', '<div class="toast" role="status">' + esc(UI.toast) + '</div>');
     badge();
   }
+  // Changes the server turned down, with a way to try again. Shown at the top of every tab until dealt with.
+  function syncCard() {
+    var f = DEMO ? [] : Cloud.failed(); if (!f.length) return '';
+    return '<div class="card pad stack hl" role="alert"><b>' + f.length + (f.length > 1 ? ' changes' : ' change') + ' didn\u2019t save</b><span class="mu" style="font-size:14px">The server turned ' + (f.length > 1 ? 'them' : 'it') + ' down: ' + esc(f[f.length - 1].error) + '. ' + (f.length > 1 ? 'They are' : 'It is') + ' kept on this phone until you choose.</span>' +
+      '<div class="grid2"><button class="btn p" data-a="syncretry">Try again</button><button class="btn s" data-a="syncdiscard">' + (UI.confirmDiscard ? 'Tap again to discard' : 'Discard') + '</button></div></div>';
+  }
+  // Dialogs: focus moves to the title when one opens, the page behind can't be reached, and focus goes back after.
+  var opener = null;
+  function focusDialog(changed) {
+    var dlg = $('#layer .panel'), app = $('#app');
+    if (app) app.inert = !!dlg;
+    if (!changed) return;
+    if (dlg) {
+      var h = dlg.querySelector('.ph h1'); if (h) { h.id = 'dlg-title'; dlg.setAttribute('aria-labelledby', 'dlg-title'); h.tabIndex = -1; }
+      if (!dlg.contains(document.activeElement) && h && !(UI.ov === 'search')) h.focus({ preventScroll: true });
+    } else if (opener) {
+      var back = document.querySelector('#app [data-a="' + opener[0] + '"]' + (opener[1] ? '[data-v="' + opener[1].replace(/"/g, '') + '"]' : ''));
+      if (back) back.focus({ preventScroll: true }); opener = null;
+    }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab') return; var dlg = $('#layer .panel'); if (!dlg) return;
+    var f = [].slice.call(dlg.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select, textarea, summary, [tabindex="0"]')).filter(function (x) { return x.offsetParent !== null; });
+    if (!f.length) return; var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !dlg.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !dlg.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  });
   var tt;
   function toast(m) { UI.toast = m; render(); clearTimeout(tt); tt = setTimeout(function () { UI.toast = null; render(); }, 2600); }
   function set(o) { Object.assign(UI, o); render(); }
@@ -762,6 +853,21 @@
     savegross: function () { H.household.gross = num(val('gross')) || 0; store(); if (!DEMO) Cloud.saveHousehold({ gross: H.household.gross }); toast('Saved'); },
     saveprofile: function () { var n = (val('pf-name') || '').trim(); if (!n) return; Cloud.sb.auth.updateUser({ data: { name: n } }).then(function () { return Cloud.sb.from('members').update({ name: n }).eq('user_id', Cloud.user.id); }).then(function () { var m = H.members.find(function (x) { return x.user_id === Cloud.user.id; }); if (m) m.name = n; toast('Saved'); }); },
     newpw: function () { var p = val('sec-pw') || ''; if (p.length < 8) { toast('Use at least 8 characters'); return; } Cloud.newPassword(p).then(function () { toast('Password changed'); }, function (e) { toast(e.message); }); },
+    export: function (v) { exportData(v); },
+    leavehh: function () {
+      if (!UI.confirmLeave) { set({ confirmLeave: true }); return; }
+      UI.confirmLeave = false;
+      Cloud.leave().then(leftHousehold, function (e) { toast(e.message); });
+    },
+    delhh: function () {
+      if ((val('delhh-word') || '').trim().toUpperCase() !== 'DELETE') { toast('Type DELETE to confirm'); return; }
+      Cloud.deleteHousehold().then(leftHousehold, function (e) { toast(e.message); });
+    },
+    syncretry: function () { Cloud.retryFailed().then(function () { var n = Cloud.failed().length; toast(n ? 'Still couldn\u2019t save ' + n + (n > 1 ? ' changes' : ' change') : 'Saved'); if (!n) loadCloud().then(render); }); },
+    syncdiscard: function () {
+      if (!UI.confirmDiscard) { set({ confirmDiscard: true }); return; }
+      Cloud.discardFailed(); UI.confirmDiscard = false; toast('Discarded'); loadCloud().then(render);
+    },
     delacct: function () { if (!UI.confirmDel) { set({ confirmDel: true }); return; } Cloud.deleteAccount().then(function () { location.reload(); }, function (e) { toast(e.message); }); },
     delrule: function (v) { drop('rules', v); render(); },
     update: function () { toast('Updating…'); updateNow(); },
@@ -809,6 +915,7 @@
     var el = e.target.closest('[data-a]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'FORM') return;
     if (el.dataset.a === 'close-bg' && el !== e.target) return;
     var f = A[el.dataset.a]; if (!f) return;
+    if (!UI.ov && el.closest('#app')) opener = [el.dataset.a, el.dataset.v || ''];
     e.preventDefault(); f(el.dataset.v, e, el);
   });
   document.addEventListener('submit', function (e) {
@@ -816,14 +923,22 @@
     if (f.id === 'authf') {
       var m = f.dataset.mode, em = val('au-email'), pw = val('au-pw');
       UI.auth.busy = true; UI.auth.msg = ''; render();
-      var job = m === 'signin' ? Cloud.signIn(em, pw) : m === 'signup' ? Cloud.signUp(em, pw, (val('au-name') || '').trim()) : m === 'reset' ? Cloud.reset(em) : Cloud.newPassword(pw);
+      if (m === 'signup') {
+        if (!$('#au-agree') || !$('#au-agree').checked) { UI.auth.busy = false; UI.auth.msg = 'Please agree to the Privacy Policy first'; UI.auth.err = true; render(); return; }
+        UI.justAgreed = true;
+      } else UI.justAgreed = false;
+      var job = m === 'signin' ? Cloud.signIn(em, pw) : m === 'signup' ? Cloud.signUp(em, pw, (val('au-name') || '').trim(), { version: POLICY_VERSION, at: new Date().toISOString() }) : m === 'reset' ? Cloud.reset(em) : Cloud.newPassword(pw);
       job.then(function (r) {
         UI.auth.busy = false;
         if (m === 'signup' && r && !r.session) UI.auth = { mode: 'signin', msg: 'Check your email to confirm your account, then sign in.' };
         else if (m === 'reset') UI.auth = { mode: 'signin', msg: 'Check your email for a reset link.' };
         else if (m === 'newpw') { UI.auth = { mode: 'signin', msg: '' }; start(); return; }
         render();
-      }, function (err) { UI.auth.busy = false; UI.auth.msg = err.message || 'Something went wrong'; UI.auth.err = true; render(); });
+      }, function (err) { UI.justAgreed = false; UI.auth.busy = false; UI.auth.msg = err.message || 'Something went wrong'; UI.auth.err = true; render(); });
+    } else if (f.id === 'consentf') {
+      if (!$('#cn-agree') || !$('#cn-agree').checked) return;
+      UI.auth.busy = true; render();
+      Cloud.agree(POLICY_VERSION, platform(), APP_VERSION).then(function () { UI.auth = { mode: 'signin', msg: '' }; start(); }, function (err) { UI.auth = { msg: err.message, err: true, agree: true }; render(); });
     } else if (f.id === 'hhf') {
       Cloud.createHousehold(val('hh-name')).then(function () { return starterData(); }).then(start, function (err) { UI.auth = { msg: err.message, err: true }; render(); });
     } else if (f.id === 'joinf') {
@@ -835,6 +950,7 @@
   });
   document.addEventListener('change', function (e) {
     var el = e.target;
+    if (el.id === 'au-agree' || el.id === 'cn-agree') { UI.auth.agree = el.checked; var b = el.form && el.form.querySelector('button[type=submit]'); if (b) b.disabled = !el.checked || !!UI.auth.busy; }
     if (el.id === 'imp-acct') UI.imp.acct = el.value || null;
     if (el.dataset.c === 'impcat') { var r = UI.imp.rows[+el.dataset.i]; r.cat = el.value || null; r.byRule = false; r.status = r.cat ? 'new' : 'review'; render(); }
     if (el.id === 'file' && el.files[0]) {
@@ -900,22 +1016,47 @@
       runAuto(); demoNotices(); UI.screen = 'app'; render(); return;
     }
     if (!Cloud.user) { UI.screen = 'login'; render(); return; }
-    try { var cached = JSON.parse(localStorage.getItem(KEY)); if (cached && cached.categories) { H = cached; UI.screen = 'app'; render(); } } catch (e) { /* no cache */ }
-    Cloud.myHousehold().then(function (hid) {
-      if (!hid) { UI.screen = 'setup'; UI.auth = { msg: '' }; render(); return; }
-      return loadCloud().then(function () {
-        UI.screen = 'app'; runAuto(); render(); Cloud.flush();
-        var timers = {};
-        Cloud.live(function (t) {
-          clearTimeout(timers[t]);
-          timers[t] = setTimeout(function () {
-            if (t === 'notifications') Cloud.notices().then(function (n) { H.notices = n; store(); render(); });
-            else if (t === 'members') loadCloud().then(render);
-            else if (!Cloud.pending()) Cloud.loadTable(t).then(function (rows) { H[t] = rows; store(); render(); });
-          }, 400);
-        });
-      });
+    var agreedHere = false; try { agreedHere = localStorage.getItem(CONSENT_KEY) === Cloud.user.id + ':' + POLICY_VERSION; } catch (e) { /* blocked */ }
+    if (agreedHere) try { var cached = JSON.parse(localStorage.getItem(KEY)); if (cached && cached.categories) { H = cached; UI.screen = 'app'; render(); } } catch (e) { /* no cache */ }
+    checkConsent().then(function (ok) {
+      if (!ok) { H = null; UI.screen = 'consent'; UI.auth = { msg: '', agree: false }; render(); return; }
+      return Cloud.myHousehold().then(afterConsent);
     }).catch(function (e) { if (!H) { UI.screen = 'login'; UI.auth = { mode: 'signin', msg: e.message, err: true }; } toast('Offline. Showing what was saved on this phone.'); render(); });
+  }
+  // Has this person agreed to the current policy? Someone who just ticked the box at sign-up is recorded here.
+  var CONSENT_KEY = 'chching-consent';
+  function checkConsent() {
+    return Cloud.consent().then(function (c) {
+      if (!c) return true; // the database hasn't been updated for agreements yet
+      if (!c.ok && UI.justAgreed) return Cloud.agree(POLICY_VERSION, platform(), APP_VERSION).then(function () { UI.justAgreed = false; return checkConsent(); });
+      UI.consent = c;
+      if (c.ok) try { localStorage.setItem(CONSENT_KEY, Cloud.user.id + ':' + POLICY_VERSION); } catch (e) { /* blocked */ }
+      return c.ok;
+    });
+  }
+  function platform() {
+    var ua = navigator.userAgent, dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Other';
+    var home = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    return dev + (home ? ' Home Screen app' : ' browser');
+  }
+  function leftHousehold() {
+    H = null; try { localStorage.removeItem(KEY); } catch (e) { /* blocked */ }
+    UI.ov = null; UI.sub = null; UI.tab = 'home'; start();
+  }
+  function afterConsent(hid) {
+    if (!hid) { UI.screen = 'setup'; UI.auth = { msg: '' }; render(); return; }
+    return loadCloud().then(function () {
+      UI.screen = 'app'; runAuto(); render(); Cloud.flush();
+      var timers = {};
+      Cloud.live(function (t) {
+        clearTimeout(timers[t]);
+        timers[t] = setTimeout(function () {
+          if (t === 'notifications') Cloud.notices().then(function (n) { H.notices = n; store(); render(); });
+          else if (t === 'members') loadCloud().then(render);
+          else if (!Cloud.pending()) Cloud.loadTable(t).then(function (rows) { H[t] = rows; store(); render(); });
+        }, 400);
+      });
+    });
   }
   // A new version installs itself when the app opens or comes back to the front, unless a form is open
   // (then it waits until the form closes, so nothing typed is lost). Once per version, so it can never loop.
@@ -931,6 +1072,7 @@
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { /* not available */ });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkVersion(); if (H && UI.screen === 'app') { runAuto(); if (DEMO) demoNotices(); render(); } } });
+  Cloud.onFailed = function () { toast('A change didn\u2019t save. See the card at the top.'); };
   var booted = false;
   Cloud.init(function (ev) {
     if (ev === 'PASSWORD_RECOVERY') { UI.screen = 'login'; UI.auth = { mode: 'newpw', msg: '' }; render(); return; }

@@ -61,11 +61,30 @@ fs.mkdirSync(__dirname + '/shots', { recursive: true });
   await tap('[data-a=sub][data-v=notify]'); await shot('notifications'); await tap('[data-a=sub][data-v=""]');
   await tap('[data-a=sub][data-v=accounts]'); await expect('Cash in the safe'); await shot('settings-accounts'); await tap('[data-a=sub][data-v=""]');
   await tap('[data-a=sub][data-v=household]'); await tap('[data-a=invite]'); await shot('household'); await tap('[data-a=sub][data-v=""]');
+  // Privacy And Your Data: the policy link and both downloads.
+  await tap('[data-a=sub][data-v=privacy]'); await expect('Read the Privacy Policy'); await expect('Download your data'); await shot('privacy-settings');
+  for (const [kind, head] of [['csv', 'Date,Description,Type,Amount,Category,Account,Who,Note'], ['json', '"app_version"']]) {
+    const [dl] = await Promise.all([p.waitForEvent('download'), tap(`[data-a=export][data-v=${kind}]`)]);
+    const body = fs.readFileSync(await dl.path(), 'utf8');
+    if (!body.includes(head)) throw new Error('Download ' + kind + ' is missing ' + head);
+    if (kind === 'csv' && !body.includes('Test store')) throw new Error('CSV is missing entries');
+    if (kind === 'json' && JSON.parse(body).entries.length < 5) throw new Error('JSON is missing entries');
+  }
+  await tap('[data-a=sub][data-v=""]');
   await tap('[data-a=sub][data-v=appearance]'); await tap('[data-a=accent][data-v="2"]'); await shot('appearance');
   // Pull-down refresh, then Start blank clears everything.
   await tap('[data-a=sub][data-v=""]'); await p.evaluate(() => window.ChChing && document.querySelector('[data-a=close]').click());
   await p.evaluate(() => { const m = document.querySelector('main'); const t = (type, y) => { const e = new Event(type, { bubbles: true }); e.touches = [{ clientY: y }]; m.dispatchEvent(e); }; t('touchstart', 100); t('touchmove', 200); document.dispatchEvent(new Event('touchend')); });
-  await p.waitForSelector('.toast'); await expect('Up to date');
+  await p.waitForFunction(() => /Up to date/.test((document.querySelector('.toast') || {}).textContent || ''), null, { timeout: 8000 });
+  // Dialogs take focus, keep Tab inside, and hand focus back when they close.
+  await tap('[data-a=tab][data-v=home]'); await tap('[data-a=add]');
+  if (!(await p.evaluate(() => !!document.activeElement.closest('.panel')))) throw new Error('Dialog did not take focus');
+  for (let i = 0; i < 40; i++) await p.keyboard.press('Tab');
+  if (!(await p.evaluate(() => !!document.activeElement.closest('.panel') && document.querySelector('#app').inert))) throw new Error('Tab left the dialog');
+  await p.keyboard.press('Escape');
+  if (!(await p.evaluate(() => document.activeElement.dataset.a === 'add' && !document.querySelector('#app').inert))) throw new Error('Focus did not come back');
+  // The Privacy Policy page.
+  const pp = await b.newPage(); await pp.goto(BASE + 'privacy.html'); if (!(await pp.content()).includes('Version 1.0')) throw new Error('Privacy Policy page missing'); await pp.close();
   await tap('[data-a=ov][data-v=settings]'); await tap('[data-a=reset]'); await tap('[data-a=reset]'); await expect('Add your accounts');
   // Wide screen.
   const w = await b.newPage({ viewport: { width: 1280, height: 800 } }); w.on('pageerror', (e) => errs.push(e.message)); await demo(w);

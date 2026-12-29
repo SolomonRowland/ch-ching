@@ -33,10 +33,33 @@ create table if not exists public.invites (
   used_at timestamptz
 );
 
--- True when the signed-in person belongs to the household. Every rule below uses it.
+-- ---------- privacy policy agreement ----------
+-- One row each time a person agrees to a version of the Privacy Policy. Rows are proof, so nobody can change them.
+create table if not exists public.consents (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  policy_version text not null,
+  agreed_at timestamptz not null default now(),
+  platform text not null default '',
+  app_version text not null default ''
+);
+
+-- The policy version everyone must have agreed to. Raise it when privacy.html changes in a way that matters,
+-- and everyone is asked to agree again the next time they open the app.
+create or replace function public.current_policy_version() returns text
+language sql immutable as $$ select '1.0'::text $$;
+
+-- True when the signed-in person has agreed to the current policy.
+create or replace function public.has_consented() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.consents where user_id = auth.uid() and policy_version = public.current_policy_version());
+$$;
+
+-- True when the signed-in person belongs to the household and has agreed to the current policy. Every rule below uses it,
+-- so nothing in a household can be read or changed until the agreement is on record.
 create or replace function public.is_member(hid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.members where household_id = hid and user_id = auth.uid());
+  select public.has_consented() and exists (select 1 from public.members where household_id = hid and user_id = auth.uid());
 $$;
 
 -- ---------- the budget ----------
@@ -207,6 +230,7 @@ alter table public.reconciliations enable row level security;
 alter table public.push_subscriptions enable row level security;
 alter table public.notify_prefs enable row level security;
 alter table public.notifications enable row level security;
+alter table public.consents enable row level security;
 
 drop policy if exists hh_read on public.households;
 create policy hh_read on public.households for select using (public.is_member(id));
@@ -228,6 +252,10 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
+drop policy if exists consents_read on public.consents;
+create policy consents_read on public.consents for select using (user_id = auth.uid());
+-- No insert, update or delete rules: agreements are written only by record_consent() below.
+
 drop policy if exists push_own on public.push_subscriptions;
 create policy push_own on public.push_subscriptions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists prefs_own on public.notify_prefs;
@@ -246,6 +274,7 @@ language plpgsql security definer set search_path = public as $$
 declare hid uuid;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if not public.has_consented() then raise exception 'Agree to the Privacy Policy first'; end if;
   insert into households (name, created_by) values (coalesce(nullif(trim(hname), ''), 'Our household'), auth.uid()) returning id into hid;
   insert into members (household_id, user_id, name, role) values (hid, auth.uid(), coalesce(pname, ''), 'owner');
   return hid;
@@ -268,6 +297,7 @@ language plpgsql security definer set search_path = public as $$
 declare inv invites;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if not public.has_consented() then raise exception 'Agree to the Privacy Policy first'; end if;
   select * into inv from invites where code = upper(trim(c)) for update;
   if inv.code is null then raise exception 'That invite code was not found'; end if;
   if inv.used_at is not null and inv.used_by <> auth.uid() then raise exception 'That invite was already used'; end if;
@@ -278,10 +308,64 @@ begin
   return inv.household_id;
 end $$;
 
--- Removes the signed-in person's login. Their memberships, phones and notices go with it.
+-- Records that the signed-in person agreed to the current Privacy Policy. The time comes from the server.
+create or replace function public.record_consent(version text, platform text, app_version text) returns timestamptz
+language plpgsql security definer set search_path = public as $$
+declare t timestamptz;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if version is distinct from public.current_policy_version() then raise exception 'Please reload: the Privacy Policy has changed'; end if;
+  insert into consents (user_id, policy_version, platform, app_version)
+    values (auth.uid(), version, left(coalesce(platform, ''), 80), left(coalesce(app_version, ''), 20)) returning agreed_at into t;
+  return t;
+end $$;
+
+-- What the app needs to know about the signed-in person's agreement.
+create or replace function public.my_consent() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'current', public.current_policy_version(),
+    'agreed', (select json_build_object('version', policy_version, 'at', agreed_at) from public.consents
+               where user_id = auth.uid() order by agreed_at desc limit 1),
+    'ok', public.has_consented());
+$$;
+
+-- Takes the signed-in person out of a household. If nobody is left, the household and all its data are deleted.
+-- If the owner leaves and someone stays, the longest-standing member becomes the owner.
+create or replace function public.leave_household(hid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  delete from members where household_id = hid and user_id = auth.uid();
+  if not found then raise exception 'Not your household'; end if;
+  if not exists (select 1 from members where household_id = hid) then
+    delete from households where id = hid;
+  elsif not exists (select 1 from members where household_id = hid and role = 'owner') then
+    update members set role = 'owner' where household_id = hid
+      and user_id = (select user_id from members where household_id = hid order by joined_at limit 1);
+  end if;
+end $$;
+
+-- Deletes the household and everything in it, for every member. Only the owner can do this.
+create or replace function public.delete_household(hid uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from members where household_id = hid and user_id = auth.uid() and role = 'owner') then
+    raise exception 'Only the household owner can delete it';
+  end if;
+  delete from households where id = hid;
+end $$;
+
+-- Removes the signed-in person's login. Their memberships, phones, notices and agreements go with it.
+-- A household they were the last member of is deleted with all its data; otherwise it stays for the others.
 create or replace function public.delete_account() returns void
 language plpgsql security definer set search_path = public, auth as $$
+declare h uuid;
 begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  for h in select household_id from public.members where user_id = auth.uid() loop
+    perform public.leave_household(h);
+  end loop;
   delete from auth.users where id = auth.uid();
 end $$;
 
@@ -289,10 +373,18 @@ revoke all on function public.create_household(text, text) from public, anon;
 revoke all on function public.create_invite(uuid) from public, anon;
 revoke all on function public.join_household(text, text) from public, anon;
 revoke all on function public.delete_account() from public, anon;
+revoke all on function public.record_consent(text, text, text) from public, anon;
+revoke all on function public.my_consent() from public, anon;
+revoke all on function public.leave_household(uuid) from public, anon;
+revoke all on function public.delete_household(uuid) from public, anon;
 grant execute on function public.create_household(text, text) to authenticated;
 grant execute on function public.create_invite(uuid) to authenticated;
 grant execute on function public.join_household(text, text) to authenticated;
 grant execute on function public.delete_account() to authenticated;
+grant execute on function public.record_consent(text, text, text) to authenticated;
+grant execute on function public.my_consent() to authenticated;
+grant execute on function public.leave_household(uuid) to authenticated;
+grant execute on function public.delete_household(uuid) to authenticated;
 
 -- ---------- live updates, so one phone sees the other's changes right away ----------
 do $$ declare t text; begin

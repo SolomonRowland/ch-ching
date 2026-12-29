@@ -154,3 +154,10 @@ header{padding-top:calc(12px + env(safe-area-inset-top,0px) + min(28px,env(safe-
 .fld input[type=date]{display:flex;align-items:center;min-width:0;width:100%;line-height:normal}
 .fld input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 .fld input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
+/* 1.4.0: links that look like buttons or rows, the agreement checkbox, and the dialog title that takes focus */
+a.btn,a.row{text-decoration:none;color:inherit}
+.agree{display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.45;cursor:pointer}
+.agree input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--ink)}
+.agree a{color:var(--ac);font-weight:700}
+.ph h1:focus{outline:none}
+.ph h1:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:6px}

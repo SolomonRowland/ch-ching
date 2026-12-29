@@ -4,11 +4,14 @@
   'use strict';
   var cfg = window.CHCHING_CLOUD || {};
   var TABLES = ['accounts', 'categories', 'entries', 'recurring', 'rules', 'plans', 'reconciliations'];
-  var OUTBOX = 'chching-outbox';
+  var OUTBOX = 'chching-outbox', FAILED = 'chching-failed';
   var C = { on: !!(cfg.url && cfg.key && window.supabase), sb: null, user: null, hid: null, chan: null };
 
   function outbox() { try { return JSON.parse(localStorage.getItem(OUTBOX)) || []; } catch (e) { return []; } }
   function saveOutbox(o) { try { localStorage.setItem(OUTBOX, JSON.stringify(o)); } catch (e) { /* storage full or blocked */ } }
+  // Changes the server turned down. They are kept here, never thrown away, until the person retries or discards them.
+  function failed() { try { return JSON.parse(localStorage.getItem(FAILED)) || []; } catch (e) { return []; } }
+  function saveFailed(f) { try { localStorage.setItem(FAILED, JSON.stringify(f)); } catch (e) { /* storage full or blocked */ } }
 
   C.init = function (onAuth) {
     if (!C.on) return Promise.resolve(null);
@@ -24,12 +27,22 @@
   var ok = function (r) { if (r.error) throw r.error; return r.data; };
 
   C.signIn = function (email, pw) { return C.sb.auth.signInWithPassword({ email: email, password: pw }).then(ok); };
-  C.signUp = function (email, pw, name) { return C.sb.auth.signUp({ email: email, password: pw, options: { data: { name: name }, emailRedirectTo: appUrl() } }).then(ok); };
+  // agreed: { version, at } from the sign-up checkbox, kept on the account as well as in the consents table.
+  C.signUp = function (email, pw, name, agreed) { return C.sb.auth.signUp({ email: email, password: pw, options: { data: { name: name, policy_version: agreed.version, policy_agreed_at: agreed.at }, emailRedirectTo: appUrl() } }).then(ok); };
   C.magic = function (email) { return C.sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: appUrl(), shouldCreateUser: false } }).then(ok); };
   C.reset = function (email) { return C.sb.auth.resetPasswordForEmail(email, { redirectTo: appUrl() }).then(ok); };
   C.newPassword = function (pw) { return C.sb.auth.updateUser({ password: pw }).then(ok); };
   C.signOut = function () { if (C.chan) C.sb.removeChannel(C.chan); C.chan = null; C.hid = null; return C.sb.auth.signOut(); };
   C.deleteAccount = function () { return C.sb.rpc('delete_account').then(ok).then(C.signOut); };
+  // ---------- privacy policy agreement ----------
+  // Resolves { current, agreed: { version, at } | null, ok }. Resolves null when the database predates agreements.
+  C.consent = function () {
+    return C.sb.rpc('my_consent').then(function (r) {
+      if (r.error) { if (/my_consent|PGRST202|schema cache/i.test((r.error.code || '') + ' ' + (r.error.message || ''))) return null; throw r.error; }
+      return r.data;
+    });
+  };
+  C.agree = function (version, platform, appVersion) { return C.sb.rpc('record_consent', { version: version, platform: platform, app_version: appVersion }).then(ok); };
   C.myName = function () { return (C.user && C.user.user_metadata && C.user.user_metadata.name) || (C.user ? C.user.email.split('@')[0] : ''); };
 
   // ---------- households ----------
@@ -40,6 +53,8 @@
   C.createHousehold = function (name) { return C.sb.rpc('create_household', { hname: name, pname: C.myName() }).then(ok).then(function (id) { C.hid = id; return id; }); };
   C.join = function (code) { return C.sb.rpc('join_household', { c: code, pname: C.myName() }).then(ok).then(function (id) { C.hid = id; return id; }); };
   C.invite = function () { return C.sb.rpc('create_invite', { hid: C.hid }).then(ok); };
+  C.leave = function () { return C.sb.rpc('leave_household', { hid: C.hid }).then(ok).then(function () { C.hid = null; }); };
+  C.deleteHousehold = function () { return C.sb.rpc('delete_household', { hid: C.hid }).then(ok).then(function () { C.hid = null; }); };
   C.saveHousehold = function (patch) { return C.sb.from('households').update(patch).eq('id', C.hid).then(ok); };
 
   // Everything for the household, in one go. The data is small (two people), so it is loaded whole.
@@ -72,11 +87,18 @@
       flushing = false;
       if (r.error && /network|fetch/i.test(r.error.message || '')) return; // try again when back online
       saveOutbox(outbox().slice(1));
-      if (r.error) console.warn('Ch-Ching sync skipped a change:', r.error.message);
+      if (r.error) {
+        var f = failed(); f.push(Object.assign({}, job, { error: r.error.message || 'Rejected by the server', at: new Date().toISOString() })); saveFailed(f);
+        if (C.onFailed) C.onFailed(f.length);
+      }
       return C.flush();
     }, function () { flushing = false; });
   };
   C.pending = function () { return outbox().length; };
+  C.failed = failed;
+  // Puts every turned-down change back in line and tries again. Anything still refused comes back to the list.
+  C.retryFailed = function () { var f = failed(); saveFailed([]); saveOutbox(outbox().concat(f.map(function (j) { return { op: j.op, table: j.table, row: j.row, key: j.key }; }))); return C.flush(); };
+  C.discardFailed = function () { saveFailed([]); };
 
   // ---------- live updates from the other phone ----------
   C.live = function (onTable) {

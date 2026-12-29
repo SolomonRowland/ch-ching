@@ -1,0 +1,46 @@
+# Runs every test on each push and pull request, so a broken change shows a red X on GitHub before anyone opens the app.
+name: Tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Money math and notification job
+        run: npm test
+      - name: Database access rules
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+        run: |
+          npm run test:db
+          # The schema must be safe to run again over itself.
+          psql -q -v ON_ERROR_STOP=1 -f supabase/schema.sql
+      - name: App walk-through
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          (python3 -m http.server 8766 > /dev/null 2>&1 &)
+          sleep 1
+          npm run test:app
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: tests/shots/
